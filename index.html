@@ -48,7 +48,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#0f1720;bor
 <div id="toasts"></div>
 <div id="hint"></div>
 <div id="bbar" hidden><span id="btxt"></span><button id="bok" class="pri"></button><button id="bx" aria-label="Abbrechen">✕</button></div>
-<div id="ver">v2.4.1</div>
+<div id="ver">v2.5</div>
 
 <style>
 #panel{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 54px);width:360px;max-height:calc(100% - 150px);background:var(--pan);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;z-index:4;box-shadow:0 10px 30px #0008}
@@ -70,8 +70,47 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#0f1720;bor
 .tabs{display:flex;gap:4px;margin-bottom:8px;overflow-x:auto}.tabs button{flex:none}
 .step{display:flex;align-items:center;gap:8px}.step b{min-width:28px;text-align:center}
 @media(max-width:700px){#panel{left:0;right:0;width:auto;top:auto;bottom:calc(68px + env(safe-area-inset-bottom));max-height:54vh;border-radius:16px 16px 0 0}}
+
+/* v2.5 Linien-Dialog */
+.sec{background:#ffffff08;border:1px solid var(--line);border-radius:12px;padding:10px 10px 12px;margin:10px 0}
+.sec>h4{margin:0 0 8px;font-size:13px;display:flex;align-items:center;gap:8px;color:var(--txt,#e8eef2)}
+.sec>h4 i{font-style:normal;width:22px;height:22px;border-radius:50%;background:var(--acc);color:#1d1a12;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex:none}
+.sec>h4 small{margin-left:auto;color:var(--mut);font-weight:500}
+.catg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.catg button{min-height:52px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;padding:4px}
+.catg button b{font-size:20px;font-weight:400;line-height:1}
+.mods{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px;scrollbar-width:none}
+.mods button{flex:0 0 46%;min-width:136px;scroll-snap-align:start;display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:3px;padding:8px 10px;min-height:76px}
+.mods button b{font-size:14px}.mods button span{font-size:12px;color:var(--mut)}.mods button em{font-style:normal;font-size:13px;font-weight:700;margin-top:auto}
+.mods button[disabled]{opacity:.45}
+.mods button.on span{color:#4a3d1c}.mods button.on{box-shadow:0 0 0 2px #fff3 inset}
+.tl{list-style:none;margin:0 0 6px;padding:0}
+.tl li{display:flex;align-items:center;gap:10px;position:relative;padding:5px 0}
+.tl li:not(:last-child)::after{content:'';position:absolute;left:12px;top:30px;bottom:-6px;width:2px;background:var(--acc);opacity:.6}
+.tl li i{font-style:normal;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#1d1a12;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;flex:none;z-index:1}
+.tl li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tl li button{min-height:32px;width:36px;padding:0;flex:none}
+.tl li.ret i{background:transparent;border:2px dashed var(--acc);color:var(--acc)}
+.tl li.ret span{color:var(--mut);font-size:13px}
+details.tips{margin:8px 0;border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+details.tips summary{cursor:pointer;font-size:13px;color:var(--mut);min-height:30px;display:flex;align-items:center}
+details.tips p{font-size:13px;margin:6px 0}
+.buybar{padding:10px 14px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px}#pf:empty{display:none}
+.buybar .step button{min-height:40px;width:40px;padding:0}
+.buybar .pri{flex:1;min-height:46px;font-size:15px}
+.buybar small{display:block;color:var(--mut);font-size:11px}
+.grab{display:none}
+@media(max-width:700px){
+ #panel{max-height:62vh;transition:max-height .2s}#panel.full{max-height:calc(100% - 140px)}
+ .grab{display:block;width:44px;height:5px;border-radius:3px;background:#ffffff40;margin:6px auto 0;cursor:pointer}
+ .ph{padding-top:2px!important}
+ #toasts{width:min(94vw,460px)}.toast{font-size:13px;padding:6px 10px}
+ body.pnl #toasts .toast:nth-child(n+2){display:none}
+ #tools{mask-image:linear-gradient(90deg,#000 88%,transparent);-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent)}
+ #tools.end{mask-image:none;-webkit-mask-image:none}
+}
 </style>
-<div id="panel" hidden><div class="ph"><h2 id="pt"></h2><button id="pc" aria-label="Schließen">✕</button></div><div id="pb"></div></div>
+<div id="panel" hidden><div class="grab" id="grab" title="Größer/kleiner"></div><div class="ph"><h2 id="pt"></h2><button id="pc" aria-label="Schließen">✕</button></div><div id="pb"></div><div id="pf"></div></div>
 <nav id="tools"></nav>
 
 <style>
@@ -912,12 +951,17 @@ $('#menuBtn').onclick=()=>showMenu();
 $('#pc').onclick=()=>closePanel();
 
 let panelFn=null,panelLive=false;
-function openPanel(title,fn,live){$('#pt').textContent=title;panelFn=fn;panelLive=!!live;$('#panel').hidden=false;$('#pb').innerHTML=fn();if(!live)$('#pb').scrollTop=0}
-function closePanel(){$('#panel').hidden=true;panelFn=null;selObj=-1;const on=document.querySelector('#tools button.on');if(on&&(on.dataset.t=='line'||on.dataset.t=='list'))markBtn('view')}
-setInterval(()=>{if(G&&panelFn&&panelLive&&!$('#panel').hidden){const st=$('#pb').scrollTop;$('#pb').innerHTML=panelFn();$('#pb').scrollTop=st}
+function openPanel(title,fn,live){const same=!$('#panel').hidden&&$('#pt').textContent==title;if(!same)$('#panel').classList.remove('full');document.body.classList.add('pnl');$('#pt').textContent=title;panelFn=fn;panelLive=!!live;$('#panel').hidden=false;const st0=$('#pb').scrollTop;$('#pb').innerHTML=fn();$('#pb').scrollTop=(same&&KEEPSCROLL)?st0:0;KEEPSCROLL=false;movePf()}
+function movePf(){const pf=$('#pf');pf.innerHTML='';const bb=$('#pb .buybar');if(bb)pf.appendChild(bb)}
+let KEEPSCROLL=false;
+function closePanel(){$('#pf').innerHTML='';$('#panel').hidden=true;document.body.classList.remove('pnl');panelFn=null;selObj=-1;const on=document.querySelector('#tools button.on');if(on&&(on.dataset.t=='line'||on.dataset.t=='list'))markBtn('view')}
+setInterval(()=>{if(G&&panelFn&&panelLive&&!$('#panel').hidden){const st=$('#pb').scrollTop;$('#pb').innerHTML=panelFn();$('#pb').scrollTop=st;movePf()}
  if(G){const m=$('#money');m.textContent=eur(G.money);m.classList.toggle('neg',G.money<0);$('#date').textContent=dateStr(G.day)+(G.set.dn?(NIGHT>.5?' 🌙':' ☀️'):'')}},500);
 const ACT={};
+$('#grab').addEventListener('click',()=>$('#panel').classList.toggle('full'));
+{const tb=$('#tools');const f=()=>tb.classList.toggle('end',tb.scrollLeft+tb.clientWidth>=tb.scrollWidth-4);tb.addEventListener('scroll',f,{passive:true});addEventListener('resize',f);setTimeout(f,500)}
 $('#pb').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||!ACT[b.dataset.a])return;ACT[b.dataset.a](b.dataset.v)});
+$('#pf').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||!ACT[b.dataset.a])return;ACT[b.dataset.a](b.dataset.v)});
 const row=(a,b)=>`<div class="row"><span>${a}</span><span>${b}</span></div>`;
 const bar=(r,col)=>`<div class="bar"><i style="width:${Math.round(Math.min(1,r)*100)}%;background:${col||(r>=.6?'var(--grn)':r>=.3?'var(--acc)':'var(--red)')}"></i></div>`;
 function jump(x,y){cx=x+.5;cy=y+.5;follow=-1;if(TW<28)TW=40}
@@ -983,20 +1027,24 @@ function reachSet(sid,net){const s=objs[sid];if(!s)return null;if(net=='air')ret
   if(net=='rail'&&(!((rail[n]&d[2])&&(rail[m]&d[3]))||(SIG[n]>=0&&SIG[n]!=k)||(SIG[m]>=0&&SIG[m]==(k^1))))continue;
   if(net=='road'&&!((roadc[n]&d[2])&&(roadc[m]&d[3])))continue;vis[m]=1;q.push(m)}}
  const r=new Set();for(const id of G.st){const o=objs[id];if(o&&id!==sid&&stTiles(o).some(t=>vis[t]))r.add(id)}r.vis=vis;r.net=net;return r}
-function renderLine(){updReach();openPanel('Neue Linie',()=>{const M=VMB[LS.m];const ms=availM();
- const cat=LS.cat||catOf(M);const yr=year();let h='<h3>Fahrzeugart</h3><div class="chips">'+CATS.map(c=>`<button class="${c[0]==cat?'on':''}" data-a="lcat" data-v="${c[0]}">${c[1]}</button>`).join('')+'</div>';
- h+=`<h3>${M.net=='rail'?'Lok wählen':'Modell wählen'}</h3><div class="list">`+VM.filter(m=>!m.hidden&&(CATS.find(c=>c[0]==cat)[2])(m)).map(m=>{const ok=m.from<=yr;return`<button class="${m.id==LS.m?'on':''}" data-a="lm" data-v="${m.id}" ${ok?'':'disabled'}><span>${m.n}${m.elec?' ⚡':''} <span class="mut">${m.spd} Felder/Tag${m.wag?'':' · '+m.cap+' Plätze'}${ok?'':' · ab '+m.from}</span></span><span>${eur(m.price)}</span></button>`}).join('')+'</div>';
- if(M.elec)h+='<p class="bad">⚡ Diese Lok fährt nur unter Oberleitung. Baue sie unter 🛤️ Gleis → ⚡ Oberleitung (ein Tipp auf die Strecke genügt). Schnellfahrstrecken haben schon Oberleitung.</p>';
- h+=`<p class="mut">${M.wag?'Lok':'Kapazität '+M.cap} · ${M.spd} Felder/Tag · Betrieb ${eur(M.run)}/Jahr</p>`;
- h+='<h3>Fracht</h3><div class="chips">'+((M.cargo||ALLC).some(c=>FREIGHT.includes(c))?['auto']:[]).concat(M.cargo||ALLC).map(c=>`<button class="${c==LS.cargo?'on':''}" data-a="lc" data-v="${c}">${CARGO[c].e} ${CARGO[c].n}</button>`).join('')+'</div>';
+function renderLine(){updReach();KEEPSCROLL=true;openPanel('Neue Linie',()=>{const M=VMB[LS.m];
+ const cat=LS.cat||catOf(M);const yr=year();const CI={bus:'🚌',post:'📮',lkw:'🚚',zug:'🚆',schiff:'🚢',flug:'✈️'};
+ let h=`<div class="sec"><h4><i>1</i>Fahrzeug<small>${M.n}</small></h4><div class="catg">`+CATS.map(c=>`<button class="${c[0]==cat?'on':''}" data-a="lcat" data-v="${c[0]}"><b>${CI[c[0]]}</b>${c[1].split(' ').slice(1).join(' ')}</button>`).join('')+'</div>';
+ h+=`<h3>${M.net=='rail'?'Lok':'Modell'}</h3><div class="mods">`+VM.filter(m=>!m.hidden&&(CATS.find(c=>c[0]==cat)[2])(m)).map(m=>{const ok=m.from<=yr;return`<button class="${m.id==LS.m?'on':''}" data-a="lm" data-v="${m.id}" ${ok?'':'disabled'}><b>${m.n}${m.elec?' ⚡':''}</b><span>${ok?'':'ab '+m.from+' · '}${m.spd} Felder/Tag${m.wag?'':' · '+m.cap+' Pl.'}</span><span>Betrieb ${eur(m.run)}/J.</span><em>${eur(m.price)}</em></button>`}).join('')+'</div>';
+ if(M.elec)h+='<p class="bad">⚡ Fährt nur unter Oberleitung – 🛤️ Gleis → ⚡ Oberleitung, einmal auf die Strecke tippen.</p>';
  if(M.wag)h+=`<h3>Wagen</h3><div class="step"><button data-a="lw" data-v="-1">−</button><b>${LS.wag}</b><button data-a="lw" data-v="1">+</button><span class="mut">je ${wagCap(LS.cargo)} → ${LS.wag*wagCap(LS.cargo)} gesamt</span></div>`;
+ h+='</div>';
+ h+=`<div class="sec"><h4><i>2</i>Fracht<small>${CARGO[LS.cargo]?CARGO[LS.cargo].n:''}</small></h4><div class="chips">`+((M.cargo||ALLC).some(c=>FREIGHT.includes(c))?['auto']:[]).concat(M.cargo||ALLC).map(c=>`<button class="${c==LS.cargo?'on':''}" data-a="lc" data-v="${c}">${CARGO[c].e} ${CARGO[c].n}</button>`).join('')+'</div></div>';
  const sts=G.st.map(id=>[id,objs[id]]).filter(([id,s])=>stNet(s)==M.net&&mine(s)&&(!LS.reach||LS.reach.has(id))).sort((a,b)=>{const sc=s=>LS.cargo=='auto'?frC(s.sup).length*2+frC(s.acc).length:(s.sup[LS.cargo]?2:0)+(s.acc[LS.cargo]?1:0);return sc(b[1])-sc(a[1])||a[1].name.localeCompare(b[1].name)});
- h+='<h3>Fahrplan (Reihenfolge antippen)</h3>'+(LS.reach?'<p class="mut">Angezeigt werden nur Stationen, die mit dem letzten Halt verbunden sind.</p>':'')+'<div class="chips">'+(LS.stops.length?LS.stops.map((id,i)=>`<button data-a="lr" data-v="${i}">${i+1}. ${esc(objs[id]?.name||'?')} ✕</button>`).join(''):'<span class="mut">Noch keine Station gewählt.</span>')+'</div>';
- h+=`<div class="list">`+(sts.length?sts.map(([id,s])=>`<button data-a="la" data-v="${id}"><span>＋ ${esc(s.name)}${s.c>=0?` <span class="mut">· ${esc(cities[s.c].name)}</span>`:''}</span><span>${LS.cargo=='auto'?(frC(s.sup).length?`<span class="tag">📤 ${frC(s.sup).map(c=>CARGO[c].e).join('')}</span>`:'')+(frC(s.acc).length?` <span class="tag">📥 ${frC(s.acc).map(c=>CARGO[c].e).join('')}</span>`:''):(s.sup[LS.cargo]?`<span class="tag">📤 ${CARGO[LS.cargo].e}</span>`:'')+(s.acc[LS.cargo]?` <span class="tag">📥 ${CARGO[LS.cargo].e}</span>`:'')}</span></button>`).join(''):(LS.reach?`<p class="bad">Keine weitere Station ist mit ${esc(objs[LS.stops[LS.stops.length-1]]?.name||'')} verbunden. Baue erst eine Strecke.</p>`:'')+`<p class="mut">${LS.reach?'Tipp:':''} Noch keine passenden Stationen. Baue sie mit dem Werkzeug ${M.net=='rail'?'🚉 Bahnhof':M.net=='water'?'🚢 Hafen':M.net=='air'?'✈️ Flughafen':'🚏 Haltestelle'}.</p>`)+'</div>';
+ h+=`<div class="sec"><h4><i>3</i>Fahrplan<small>${LS.stops.length} ${LS.stops.length==1?'Halt':'Halte'}</small></h4>`;
+ if(LS.stops.length){h+='<ul class="tl">'+LS.stops.map((id,i)=>`<li><i>${i+1}</i><span>${esc(objs[id]?.name||'?')}</span><button data-a="lr" data-v="${i}" aria-label="Entfernen">✕</button></li>`).join('')+(LS.stops.length>1?`<li class="ret"><i>↺</i><span>zurück zu ${esc(objs[LS.stops[0]]?.name||'')}</span></li>`:'')+'</ul>'}
+ h+=`<h3>${LS.stops.length?'Nächster Halt':'Erster Halt'}</h3><div class="list">`+(sts.length?sts.map(([id,s])=>`<button data-a="la" data-v="${id}"><span>＋ ${esc(s.name)}${s.c>=0?` <span class="mut">· ${esc(cities[s.c].name)}</span>`:''}</span><span>${LS.cargo=='auto'?(frC(s.sup).length?`<span class="tag">📤 ${frC(s.sup).map(c=>CARGO[c].e).join('')}</span>`:'')+(frC(s.acc).length?` <span class="tag">📥 ${frC(s.acc).map(c=>CARGO[c].e).join('')}</span>`:''):(s.sup[LS.cargo]?`<span class="tag">📤 ${CARGO[LS.cargo].e}</span>`:'')+(s.acc[LS.cargo]?` <span class="tag">📥 ${CARGO[LS.cargo].e}</span>`:'')}</span></button>`).join(''):(LS.reach?`<p class="bad">Keine weitere Station ist mit ${esc(objs[LS.stops[LS.stops.length-1]]?.name||'')} verbunden.</p>`:`<p class="mut">Noch keine passenden Stationen. Baue sie mit ${M.net=='rail'?'🚉 Bahnhof':M.net=='water'?'🚢 Hafen':M.net=='air'?'✈️ Flughafen':'🚏 Haltestelle'}.</p>`))+'</div>';
  if(LS.reach){const un=G.st.map(id=>objs[id]).filter(s=>s&&stNet(s)==M.net&&mine(s)&&!LS.reach.has(G.st.find(i=>objs[i]===s))&&s!==objs[LS.stops[LS.stops.length-1]]);h+=`<div class="acts" style="margin-top:6px"><button data-a="lnet">🗺️ Verbindung auf der Karte zeigen</button></div>`;if(un.length)h+='<p class="mut">Nicht verbunden'+(M.elec?' (oder ohne Oberleitung)':'')+': '+un.map(s=>esc(s.name)).join(', ')+'</p>'}
- h+='<p class="mut">📤 = liefert diese Fracht · 📥 = nimmt sie an. Eine gute Linie hat beides.</p>';if(LS.cargo=='auto')h+='<p class="ok">🔄 Automatisch: An jedem Halt wird abgeladen, was dort angenommen wird, und aufgeladen, was ein späterer Halt annimmt. Beispiel: A Getreide holen → B abladen, Lebensmittel holen → C abladen.</p>';if(LS.cargo=='pax'||LS.cargo=='mail')h+='<p class="mut">🏙️ Personen und Post nur von Stadt zu Stadt – innerhalb der Stadt fährt der Nahverkehr der Stadt.</p>';if(M.net=='rail')h+='<p class="bad">🚦 Mehr als ein Zug auf einer Strecke? Baue zwei Gleise (eins pro Richtung) mit Signalen und setze den Bahnhof auf beide Gleise – sonst droht ein Zugunglück.</p>';
+ h+='</div>';
+ let tips='<p>📤 = liefert diese Fracht · 📥 = nimmt sie an. Eine gute Linie hat beides.</p>';if(LS.cargo=='auto')tips+='<p>🔄 Automatisch: An jedem Halt wird abgeladen, was dort angenommen wird, und aufgeladen, was ein späterer Halt annimmt – z. B. A Getreide holen → B abladen und Lebensmittel holen → C abladen.</p>';if(LS.cargo=='pax'||LS.cargo=='mail')tips+='<p>🏙️ Personen und Post nur von Stadt zu Stadt – innerhalb der Stadt fährt der Nahverkehr der Stadt.</p>';if(M.net=='rail')tips+='<p>🚦 Mehr als ein Zug auf einer Strecke? Zwei Gleise (eins pro Richtung) mit Signalen bauen und den Bahnhof über beide Gleise ziehen – sonst droht ein Zugunglück.</p>';
+ h+=`<details class="tips"><summary>ℹ️ Tipps zur Linie</summary>${tips}</details>`;
  const price=(M.price+(M.wag?LS.wag*WAGP:0))*LS.n;
- h+=`<h3>Anzahl</h3><div class="step"><button data-a="ln" data-v="-1">−</button><b>${LS.n}</b><button data-a="ln" data-v="1">+</button></div><div class="acts"><button class="pri" data-a="lbuy" ${LS.stops.length<2?'disabled':''}>Kaufen · ${eur(price)}</button></div>`;return h})}
+ h+=`<div class="buybar"><div class="step"><button data-a="ln" data-v="-1" aria-label="Weniger">−</button><b>${LS.n}×</b><button data-a="ln" data-v="1" aria-label="Mehr">+</button></div><button class="pri" data-a="lbuy" ${LS.stops.length<2?'disabled':''}>${LS.stops.length<2?'Mind. 2 Halte wählen':'Kaufen · '+eur(price)}</button></div>`;return h})}
 ACT.lm=id=>{const old=VMB[LS.m].net;if(VMB[id].from>year())return;LS.m=id;if(VMB[id].net!=old)LS.stops=[];fixCargo(true);renderLine()};
 ACT.lc=c=>{LS.cargo=c;renderLine()};
 ACT.lw=d=>{LS.wag=Math.max(1,Math.min(10,LS.wag+ +d));renderLine()};
