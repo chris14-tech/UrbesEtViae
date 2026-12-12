@@ -48,7 +48,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#0f1720;bor
 <div id="toasts"></div>
 <div id="hint"></div>
 <div id="bbar" hidden><span id="btxt"></span><button id="bok" class="pri"></button><button id="bx" aria-label="Abbrechen">✕</button></div>
-<div id="ver">v2.6</div>
+<div id="ver">v2.7</div>
 
 <style>
 #panel{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 54px);width:360px;max-height:calc(100% - 150px);background:var(--pan);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;z-index:4;box-shadow:0 10px 30px #0008}
@@ -357,7 +357,10 @@ function nearestCity(x,y){let best=null,bd=1e9;for(const c of cities){const d=Ma
 function refreshZones(){for(const c of cities){c.zl=[];const r=cRad(c)*1.8+3;for(const i of G.zones){if(!zone[i])continue;const x=i%N,y=(i/N)|0;if(Math.hypot(x-c.x,y-c.y)<=r)c.zl.push(i)}}G.zones=G.zones.filter(i=>zone[i])}
 
 /* ---------- Industrien ---------- */
-function addInd(t,x,y,name){const I=IND[t];const id=addObj({k:'i',t,x,y,w:I.w,h:I.h,name,prod:I.prod||0,pend:0,mProd:0,mTrans:0,lastProd:0,lastTrans:0});
+const LVF=[1,1,1.4,1.9,2.5,3.2],LVX=[0,0,6,18,40,80],ROM=['','I','II','III','IV','V'];
+const ilv=o=>o.lv||1;const ibase=o=>IND[o.t].prod||60;const stars=l=>'★'.repeat(l)+'☆'.repeat(5-l);
+const ival=o=>Math.round(IND[o.t].cost*.7*LVF[ilv(o)]/1000)*1000;
+function addInd(t,x,y,name){const I=IND[t];const id=addObj({k:'i',t,x,y,w:I.w,h:I.h,name,lv:1,xp:0,vr:1,ih:[],prod:I.prod||0,pend:0,mProd:0,mTrans:0,lastProd:0,lastTrans:0});
  for(let j=0;j<I.h;j++)for(let i=0;i<I.w;i++){const k=idx(x+i,y+j);occ[k]=id;ter[k]=I.ter!==undefined?I.ter:0;setPix(k)}G.inds.push(id);return id}
 function indFits(t,x,y,margin){const I=IND[t];for(let j=-margin;j<I.h+margin;j++)for(let i=-margin;i<I.w+margin;i++){const a=x+i,b=y+j;if(!inb(a,b))return false;const k=idx(a,b);if(ter[k]==1||ter[k]==5||occ[k]>=0||road[k]||rail[k])return false}return true}
 function indName(t,x,y){const[c]=nearestCity(x,y);return(c?c.name+' ':'')+IND[t].n}
@@ -400,7 +403,7 @@ function aiNew(){return{name:'Mercator Transport',money:400000,next:(G?G.day:90)
 /* ---------- Stationen ---------- */
 function stTiles(s){if(s.tiles)return s.tiles;if(s.w){const r=[];for(let j=0;j<s.h;j++)for(let k=0;k<s.w;k++)r.push(idx(s.x+k,s.y+j));return r}return[idx(s.x,s.y)]}
 function stCover(s){const r=s.t=='road'?3:s.t=='air'?10:4;const pc={};const inds=new Set();const ts=stTiles(s);let ax=1e9,ay=1e9,bx=-1,by=-1;for(const t of ts){const x=t%N,y=(t/N)|0;ax=Math.min(ax,x);ay=Math.min(ay,y);bx=Math.max(bx,x);by=Math.max(by,y)}s.jobs=0;s.indJ=0;
- for(let y=ay-r;y<=by+r;y++)for(let x=ax-r;x<=bx+r;x++){if(!inb(x,y))continue;const o=occ[idx(x,y)];if(o<0)continue;const ob=objs[o];if(ob.k=='h'){if(ob.z){s.jobs+=CAP[ob.l];if(ob.z==2)s.indJ+=CAP[ob.l]}else pc[ob.c]=(pc[ob.c]||0)+CAP[ob.l]}else if(ob.k=='i'){if(s.own=='ai'&&ob.own=='me')continue;inds.add(o)}}
+ for(let y=ay-r;y<=by+r;y++)for(let x=ax-r;x<=bx+r;x++){if(!inb(x,y))continue;const o=occ[idx(x,y)];if(o<0)continue;const ob=objs[o];if(ob.k=='h'){if(ob.z){s.jobs+=CAP[ob.l];if(ob.z==2)s.indJ+=CAP[ob.l]}else pc[ob.c]=(pc[ob.c]||0)+CAP[ob.l]}else if(ob.k=='i'){if(s.own=='ai'&&ob.own=='me')continue;if(ob.own=='ai'&&s.own!='ai')continue;inds.add(o)}}
  let tot=0,bc=-1,bv=0;for(const k in pc){tot+=pc[k];if(pc[k]>bv){bv=pc[k];bc=+k}}
  s.pop=tot;s.c=bc;s.inds=[...inds];s.acc={};s.sup={};
  if(tot+s.jobs>=30){s.acc.pax=s.acc.mail=1;s.sup.pax=s.sup.mail=1}if(s.indJ>0){s.sup.goods=1;s.acc.steel=1}
@@ -501,7 +504,7 @@ function weekTick(){
   if(s.serve.pax)addW(s,'pax',(s.pop+(s.jobs||0)*.7)/45*(c&&c.auth.includes('sta')?1.2:1));
   if(s.serve.mail)addW(s,'mail',s.pop/160*(c&&c.auth.includes('pst')?1.5:1))}
  for(const id of G.inds){const o=objs[id];const I=IND[o.t];if(!I.out){o.pend=0;continue}
-  const amt=(I.prod?o.prod/4.3:0)+o.pend;o.pend=0;o.mProd+=amt;if(amt<=0)continue;
+  const amt=((I.prod?o.prod/4.3:0)*(o.vr||1)*LVF[ilv(o)]+o.pend*(1+.12*(ilv(o)-1)));o.pend=0;o.mProd+=amt;if(amt<=0)continue;
   const ss=G.st.filter(s=>{const q=objs[s];return q.serve[I.out]&&q.inds.includes(id)});
   if(ss.length){const each=amt*.78/ss.length;ss.forEach(s=>addW(objs[s],I.out,each));o.mTrans+=amt*.78}}}
 function monthCity(c,init){const st=stageOf(c.pop),nd=NEEDS[st];c.last=Object.assign({},c.deliv);c.need={};let s=0;
@@ -512,11 +515,32 @@ function monthCity(c,init){const st=stageOf(c.pop),nd=NEEDS[st];c.last=Object.as
  if(st>c.st){const nn=NEEDS[st].filter(k=>!NEEDS[c.st].includes(k)).map(k=>CARGO[k].n).join(' und ');news(`${c.name} ist jetzt ${st==1?'eine':'eine'} ${STAGE[st]}${nn?' – braucht jetzt '+nn:''}!`)}
  c.st=Math.max(c.st,st);
  for(const a of AUTH){if(a.pop>0&&c.pop>=a.pop&&!c.auth.includes(a.id)){const sp=spot2(c,Math.ceil(cRad(c))+5);if(sp){addAuth(c,a,sp[0],sp[1]);news(`${c.name}: ${a.n} eröffnet ${a.e}`)}break}}}
+function indMonth(o,I){if(!o.lv){o.lv=1;o.xp=0;o.vr=1;o.ih=[];if(I.prod)o.prod=I.prod}
+ o.ih=(o.ih||[]);o.ih.push([Math.round(o.mProd),Math.round(o.mTrans)]);if(o.ih.length>12)o.ih.shift();
+ const r=o.mProd?o.mTrans/o.mProd:0,b=ibase(o),mine=o.own=='me';
+ o.xp+=o.mTrans;if(o.mProd>0&&r<.2&&o.xp>0)o.xp=Math.max(0,o.xp-b*.5);
+ const need=l=>LVX[l]*b;
+ if(o.lv<5&&o.xp>=need(o.lv+1)){o.lv++;news(`⬆️ ${o.name} steigt auf Stufe ${ROM[o.lv]} ${I.e} – ${Math.round(LVF[o.lv]*100)} % Leistung`);if(mine)toast(`⬆️ Dein Betrieb ${o.name} ist jetzt Stufe ${ROM[o.lv]}!`)}
+ else if(o.lv>1&&o.xp<need(o.lv)*.85){o.lv--;news(`⬇️ ${o.name} fällt auf Stufe ${ROM[o.lv]} zurück – zu wenig abtransportiert`)}
+ // Schwankung für den nächsten Monat
+ let v=(o.vr||1)*.35+(0.7+R()*.6)*.65;if(o.t=='farm'){const se=SEA;v*=[0.75,0.95,1.15,1.2][se]||1}if(o.t=='forest'&&SEA==0)v*=.85;
+ o.ev='';const e=R();if(e<.035){v*=1.5;o.ev='rec'}else if(e<.065){v*=.5;o.ev='down'}o.vr=Math.max(.4,Math.min(1.8,v));
+ if(o.ev&&(mine||o.mTrans>0))news(o.ev=='rec'?`📈 ${o.name}: Rekordmonat erwartet (${Math.round(o.vr*100)} %)`:`📉 ${o.name}: Störung – nächsten Monat nur ${Math.round(o.vr*100)} %`);
+ // Betriebsgewinn für den Besitzer
+ if(o.own&&o.mTrans>0){const inc=Math.round(o.mTrans*3*o.lv);o.inc=inc;if(o.own=='me'){G.money+=inc;G.fin.inc+=inc}else if(o.own=='ai'&&G.ai)G.ai.money+=inc}else o.inc=0}
+function aucTick(){G.auc=G.auc||[];const d=G.day;
+ for(const a of G.auc.slice()){const o=objs[a.id];if(!o||o.own){G.auc.splice(G.auc.indexOf(a),1);continue}if(d<a.end)continue;G.auc.splice(G.auc.indexOf(a),1);
+  if(a.lead=='me'){if(G.money>=a.bid){G.money-=a.bid;G.fin.bld+=a.bid;o.own='me';recomputeServe();G.st.forEach(s=>stCover(objs[s]));news(`🔨 Zuschlag! ${o.name} gehört jetzt dir (${eur(a.bid)}).`);toast(`🔨 Zuschlag: ${o.name} gehört dir!`)}else news(`🔨 ${o.name}: Zuschlag verfallen – nicht genug Geld.`)}
+  else if(a.lead=='ai'&&G.ai){G.ai.money-=a.bid;o.own='ai';G.st.forEach(s=>stCover(objs[s]));recomputeServe();news(`🔨 ${G.ai.name} ersteigert ${o.name} für ${eur(a.bid)}.`);toast(`🔨 ${G.ai.name} hat ${o.name} ersteigert.`)}}
+ // Konkurrenz startet selbst Versteigerungen
+ if(G.ai&&G.ai.money>300000&&R()<.12&&G.auc.length<3){const free=G.inds.filter(id=>objs[id]&&!objs[id].own&&!G.auc.some(a=>a.id==id));if(free.length){const id=free[ri(0,free.length-1)],o=objs[id],v=ival(o);if(G.ai.money-150000>v){G.auc.push({id,bid:v,lead:'ai',end:d+30,aiMax:aiMaxFor(o)});news(`🔨 ${G.ai.name} will ${o.name} ersteigern (${eur(v)}). Biete bis ${dateStr(d+30)} mit!`);toast(`🔨 Versteigerung: ${o.name} – tippe auf den Betrieb, um mitzubieten.`)}}}}
+function aiMaxFor(o){if(!G.ai)return 0;const v=ival(o);return Math.max(0,Math.min(G.ai.money-120000,Math.round(v*(1+R()*.6+(o.lastTrans>0?.2:0)))))}
 function monthTick(){
+ aucTick();
  for(const c of cities)monthCity(c,false);
  subTick();const ns=G.set.sea?seasonOf(G.day):2;if(ns!=SEA){SEA=ns;for(let i=0;i<N*N;i++)setPix(i);news(['Der Winter ist da ❄️','Frühling – alles wird grün 🌱','Sommer – die Felder reifen ☀️','Herbst – die Blätter färben sich 🍂'][ns])}
  for(const id of G.inds){const o=objs[id];const I=IND[o.t];o.lastProd=o.mProd;o.lastTrans=o.mTrans;
-  if(I.prod){const r=o.mProd?o.mTrans/o.mProd:0;if(r>.6&&R()<.08){o.prod=Math.round(o.prod*1.15);news(`${o.name} steigert die Produktion ${I.e}`)}else if(r<.15&&R()<.03&&o.prod>40)o.prod=Math.round(o.prod*.9)}
+  indMonth(o,I);
   o.mProd=0;o.mTrans=0}
  for(const id of G.st)stCover(objs[id]);
  let run=0;for(const v of G.vehs){const M=VMB[v.m];const mx=MAXAGE[M.net];const r=(M.run+v.wag*WAGRUN)/12*(1+Math.max(0,age(v)-mx/2)/mx);v.profY-=r;if(v.own=='ai')G.ai.money-=r;else if(!v.own)run+=r;if(v.own=='city'&&age(v)>mx){v.built=G.day;v.serv=G.day}if(!v.own&&age(v)>mx&&!v.oldMsg){v.oldMsg=1;news(`⏳ ${v.name} ist veraltet – unter Übersicht → Fahrzeuge erneuern.`)}}
@@ -707,7 +731,7 @@ function ub64(s){const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.leng
 function rle(a){const o=[];let i=0;while(i<a.length){const v=a[i];let n=1;while(i+n<a.length&&a[i+n]==v&&n<255)n++;o.push(v,n);i+=n}return b64(new Uint8Array(o))}
 function unrle(s,n){const u=ub64(s),a=new Uint8Array(n);let p=0;for(let i=0;i<u.length;i+=2){a.fill(u[i],p,p+u[i+1]);p+=u[i+1]}return a}
 function serialize(){const hs=[],os=[];objs.forEach((o,id)=>{if(!o)return;if(o.k=='h')hs.push(id,o.x,o.y,o.c,o.l,o.v,o.z||0);else os.push([id,o])});
- return{v:5,sig:G.sig,ai:G.ai,ach:G.ach,stats:G.stats,set:G.set,subs:G.subs,hist:G.hist,tod:TOD,N,seed:G.seed,y0:G.y0,day:G.day,money:G.money,loan:G.loan,fin:G.fin,finL:G.finL,nv:G.nv,speed:G.speed,news:G.news.slice(0,20),zones:G.zones,
+ return{v:5,auc:G.auc||[],sig:G.sig,ai:G.ai,ach:G.ach,stats:G.stats,set:G.set,subs:G.subs,hist:G.hist,tod:TOD,N,seed:G.seed,y0:G.y0,day:G.day,money:G.money,loan:G.loan,fin:G.fin,finL:G.finL,nv:G.nv,speed:G.speed,news:G.news.slice(0,20),zones:G.zones,
   ter:rle(ter),road:rle(road),roadc:rle(roadc),rail:rle(rail),zone:rle(zone),shd:b64(shd),olen:objs.length,hs,os,
   cities:cities.map(c=>Object.assign({},c,{houses:undefined,zl:undefined})),
   vehs:G.vehs.map(v=>Object.assign({},v,{path:undefined,hist:undefined,pi:0,prog:0,state:v.state=='move'?'load':v.state,wait:.2})),inds:G.inds,st:G.st,cam:[cx,cy,TW]}}
@@ -720,7 +744,7 @@ function load(slot){let d;try{d=JSON.parse(localStorage.getItem('uev_s'+slot))}c
  const HS=d.v>=3?7:6;for(let i=0;i<d.hs.length;i+=HS){const[id,x,y,c,l,v,z]=d.hs.slice(i,i+HS);const o={k:'h',x,y,c,l,v};if(z)o.z=z;objs[id]=o;occ[idx(x,y)]=id;cities[c].houses.push(id)}
  for(const c of cities){c.jobs=0;for(const h of c.houses){const o=objs[h];if(o.z)c.jobs+=CAP[o.l]}}
  for(const[id,o]of d.os){objs[id]=o;if(o.tiles){o.tiles.forEach(t=>occ[t]=id);continue}const w=o.w||1,h=o.h||1;for(let j=0;j<h;j++)for(let k=0;k<w;k++)occ[idx(o.x+k,o.y+j)]=id}
- G={v:3,sig:d.sig||{},ai:d.ai||aiNew(),ach:d.ach||{},stats:Object.assign({crash:0,subs:0,wish:0},d.stats),set:Object.assign({dn:true,sea:true,cl:true,acc:true,ar:false},d.set),subs:d.subs||[],hist:d.hist||[],N,seed:d.seed,y0:d.y0,day:d.day,money:d.money,loan:d.loan,fin:d.fin,finL:d.finL,cities,inds:d.inds,st:d.st,vehs:[],news:d.news||[],nv:d.nv,speed:d.speed??1,slot,zones:d.zones||[]};
+ G={v:3,auc:d.auc||[],sig:d.sig||{},ai:d.ai||aiNew(),ach:d.ach||{},stats:Object.assign({crash:0,subs:0,wish:0},d.stats),set:Object.assign({dn:true,sea:true,cl:true,acc:true,ar:false},d.set),subs:d.subs||[],hist:d.hist||[],N,seed:d.seed,y0:d.y0,day:d.day,money:d.money,loan:d.loan,fin:d.fin,finL:d.finL,cities,inds:d.inds,st:d.st,vehs:[],news:d.news||[],nv:d.nv,speed:d.speed??1,slot,zones:d.zones||[]};
  G.vehs=d.vehs.map(v=>Object.assign(v,{hist:[v.tile],path:[v.tile],pi:0,prog:0}));
  if(!d.v||d.v<2){for(let i=0;i<NN;i++)if(rail[i]){let m=RX;const x=i%N,y=(i/N)|0;for(const q of DB)if(isRail(x+q[0],y+q[1]))m|=q[2];rail[i]=m}}
  if(!roadc){roadc=new Uint8Array(NN);autoLinkRoads()}
@@ -909,6 +933,7 @@ function render(time){ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle='#161a14';
  if(hover&&inb(hover[0],hover[1])&&!preview&&['road','rail','ind','air','auth'].includes(tool)){const lc=landCost(hover[0],hover[1]);const p=W2S(hover[0]+.5,hover[1]+.5);label(p[0],p[1]+18,lc?'Land '+eur(lc)+'/Feld':'Land gratis',lc?'#ffd27a':'#9be59b',11)}
  // Labels
  if(detail&&TW>=30){ctx.font='700 11px Nunito,system-ui';for(const id of G.st){const s=objs[id];if(s.own=='city')continue;const p=W2S(s.x+.5,s.y+.5);if(p[0]<-80||p[0]>W+80||p[1]<-40||p[1]>H+40)continue;label(p[0],p[1]-26*k-10,s.name,'#cfe6ff',11)}}
+ if(detail&&TW>=30){for(const id of G.inds){const o=objs[id];if(!o)continue;const p=W2S(o.x+o.w/2,o.y+o.h/2);if(p[0]<-80||p[0]>W+80||p[1]<-60||p[1]>H+60)continue;const a=(G.auc||[]).some(q=>q.id==id);label(p[0],p[1]-40*k-12,`${IND[o.t].e} ${'★'.repeat(ilv(o))}${o.own=='me'?' 🔑':o.own=='ai'?' 🏁':''}${a?' 🔨':''}`,o.own=='me'?'#ffe066':o.own=='ai'?'#ffb3a8':'#fff',11)}}
  if(TW<24){ctx.textAlign='center';ctx.textBaseline='middle';for(const id of G.inds){const o=objs[id];if(!o)continue;const p=W2S(o.x+o.w/2,o.y+o.h/2);if(p[0]<-20||p[0]>W+20||p[1]<-20||p[1]>H+20)continue;const r=TW<8?9:12;ctx.fillStyle='rgba(244,239,228,.9)';ctx.beginPath();ctx.arc(p[0],p[1]-r*.6,r,0,7);ctx.fill();ctx.font=`${Math.round(r*1.2)}px system-ui`;ctx.fillText(IND[o.t].e,p[0],p[1]-r*.6+1)}ctx.textBaseline='alphabetic'}
  for(const c of cities){const p=W2S(c.x+.5,c.y+.5);if(p[0]<-150||p[0]>W+150||p[1]<-60||p[1]>H+60)continue;const yy=p[1]-(detail?60*k+10:12);
   const nd=NEEDS[stageOf(c.pop)].map(n=>{const r=c.need[n]?Math.min(1,(c.last[n]||0)/c.need[n]):0;return CARGO[n].e+(r>=.6?'✓':r>=.3?'~':'✗')}).join(' ');
@@ -1038,12 +1063,28 @@ const stNet=s=>s.t=='port'?'water':s.t;
 const mine=s=>s&&!s.own;
 ACT.lineFrom=id=>{const s=objs[id];openLine({net:stNet(s),stops:[+id]})};
 ACT.veh=id=>showVeh(+id);
-function showInd(id){const o=objs[id];selObj=-1;openPanel(o.name,()=>{if(!objs[id])return'<p>Abgerissen.</p>';const I=IND[o.t];let h=`<div class="big">${I.e} <span style="font-size:16px">${I.n}</span></div>`+(o.own=='me'?'<p class="ok">🔑 Dein Betrieb – die Konkurrenz darf ihn nicht beliefern oder abholen.</p>':'');
- if(I.out)h+=row('Produziert',`${CARGO[I.out].e} ${CARGO[I.out].n}`);if(I.prod)h+=row('Menge',`${fmt(o.prod)} t / Monat`);
+function showInd(id){const o=objs[id];selObj=-1;openPanel(o.name,()=>{if(!objs[id])return'<p>Abgerissen.</p>';const I=IND[o.t];const lv=ilv(o),b=ibase(o);
+ let h=`<div class="big">${I.e} <span style="font-size:16px">${I.n}</span></div>`;
+ h+=`<div class="sec"><h4><span style="color:var(--acc);font-size:16px;letter-spacing:1px">${stars(lv)}</span><small>Stufe ${ROM[lv]} · ${Math.round(LVF[lv]*100)} % Leistung</small></h4>`;
+ if(lv<5){const n0=LVX[lv]*b,n1=LVX[lv+1]*b,pr=Math.max(0,Math.min(1,((o.xp||0)-n0)/(n1-n0)));h+=`${bar(pr,'var(--acc)')}<p class="mut">Noch ${fmt(Math.max(0,n1-(o.xp||0)))} t abtransportieren bis Stufe ${ROM[lv+1]}. Wird kaum etwas abgeholt, sinkt die Stufe wieder.</p>`}else h+='<p class="ok">Höchste Stufe erreicht!</p>';
+ h+='</div>';
+ h+=o.own=='me'?'<p class="ok">🔑 Dein Betrieb – die Konkurrenz darf ihn nicht nutzen.'+(o.inc?` Betriebsgewinn letzter Monat: ${eur(o.inc)}.`:'')+'</p>':o.own=='ai'?`<p class="bad">🏁 Gehört ${esc(G.ai.name)} – du kannst hier nichts abholen oder anliefern.</p>`:'';
+ if(I.out)h+=row('Produziert',`${CARGO[I.out].e} ${CARGO[I.out].n}`);if(I.prod)h+=row('Grundmenge',`${fmt(Math.round(o.prod*LVF[lv]))} t / Monat`);
+ if(I.prod)h+=row('Nächster Monat',`<span class="${(o.vr||1)>=1?'ok':'bad'}">${Math.round((o.vr||1)*100)} %${o.ev=='rec'?' 📈 Rekord':o.ev=='down'?' 📉 Störung':''}</span>`);
  if(I.in)h+=row('Braucht',I.in.map(c=>CARGO[c].e+' '+CARGO[c].n).join(', '));
  if(I.out){const r=o.lastProd?o.lastTrans/o.lastProd:0;h+=`<h3>Letzter Monat</h3>${row('Produziert',fmt(o.lastProd)+' t')}${row('Abtransportiert',Math.round(r*100)+' %')}${bar(r)}`}
- if(I.in&&!I.prod)h+='<p class="mut">Produziert nur, wenn Rohstoffe angeliefert werden. Baue eine Haltestelle oder einen Bahnhof daneben.</p>';
- if(I.prod)h+='<p class="mut">Wird gut abtransportiert (über 60 %), steigt die Produktion.</p>';return h},true)}
+ const ih=o.ih||[];if(ih.length>1){const mx=Math.max(1,...ih.map(q=>q[0]));h+=`<h3>Letzte ${ih.length} Monate</h3><div style="display:flex;align-items:flex-end;gap:3px;height:70px;margin:4px 0">`+ih.map(q=>`<div style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;position:relative" title="${q[0]} t"><div style="height:${q[0]/mx*100}%;background:#ffffff26;border-radius:3px 3px 0 0;position:relative"><div style="position:absolute;left:0;right:0;bottom:0;height:${q[0]?q[1]/q[0]*100:0}%;background:var(--grn);border-radius:3px 3px 0 0"></div></div></div>`).join('')+'</div><p class="mut">Grau = produziert · Grün = abtransportiert. Die Menge schwankt jeden Monat (Wetter, Jahreszeit, Störungen).</p>'}
+ if(!o.own){const a=(G.auc||[]).find(q=>q.id==id);h+='<h3>🔨 Versteigerung</h3>';
+  if(a){const lead=a.lead=='me'?'<span class="ok">Du bietest am meisten</span>':`<span class="bad">${esc(G.ai.name)} führt</span>`;h+=`${row('Höchstgebot',eur(a.bid))}${row('Stand',lead)}${row('Ende',dateStr(a.end))}`;
+   if(a.lead!='me')h+=`<div class="acts">${[5,10,25].map(p=>`<button data-a="ibid" data-v="${id}:${p}">+${p} % · ${eur(Math.round(a.bid*(1+p/100)/1000)*1000)}</button>`).join('')}</div>`;else h+='<p class="mut">Wenn bis zum Ende niemand mehr bietet, bekommst du den Zuschlag und zahlst dann.</p>'}
+  else h+=`<p class="mut">Ersteigere den Betrieb: Er gehört dann dir, bringt Betriebsgewinn (3 € je abtransportierter Tonne × Stufe) und die Konkurrenz darf ihn nicht nutzen. Die Konkurrenz kann mitbieten.</p><div class="acts"><button class="pri" data-a="ibid" data-v="${id}:0">🔨 Versteigerung starten · ${eur(ival(o))}</button></div>`}
+ if(I.in&&!I.prod)h+='<p class="mut">Produziert nur, wenn Rohstoffe angeliefert werden. Höhere Stufe = mehr Ware aus gleicher Menge Rohstoff.</p>';
+ if(I.prod)h+='<p class="mut">Je mehr abtransportiert wird, desto schneller steigt der Betrieb bis Stufe V.</p>';return h},true)}
+ACT.ibid=val=>{const[id,pc]=val.split(':').map(Number);const o=objs[id];if(!o||o.own)return;G.auc=G.auc||[];let a=G.auc.find(q=>q.id==id);
+ if(!a){a={id,bid:ival(o),lead:null,end:Math.floor(G.day)+30,aiMax:aiMaxFor(o)};G.auc.push(a);var nb=a.bid}else{var nb=Math.round(a.bid*(1+pc/100)/1000)*1000}
+ if(nb>G.money){toast(`Zu wenig Geld für ${eur(nb)}.`);if(a.lead==null)G.auc.splice(G.auc.indexOf(a),1);return}
+ a.bid=nb;a.lead='me';a.end=Math.max(a.end,Math.floor(G.day)+10);
+ const step=Math.round(nb*(1.05+R()*.1)/1000)*1000;if(G.ai&&a.aiMax>=step&&R()<.85){a.bid=step;a.lead='ai';toast(`🔨 ${G.ai.name} überbietet dich: ${eur(step)}`)}else toast(`🔨 Du führst mit ${eur(nb)} – Ende ${dateStr(a.end)}.`);showInd(id)};
 function showVeh(vid){const v=G.vehs.find(q=>q.id==vid);if(!v)return;selObj=-1;openPanel(v.name,()=>{if(!G.vehs.includes(v))return'<p>Verkauft.</p>';const M=VMB[v.m];
  let h=`<div class="mut">${M.n}${v.wag?' · '+v.wag+' Wagen':''} · ${CARGO[v.cargo].e} ${CARGO[v.cargo].n}</div>`;
  h+=row('Ladung',`${fmt(v.load)} / ${fmt(v.cap)}`)+bar(v.load/v.cap,'#6fb6ff');if(v.cargo=='auto'){const ls=Object.entries(v.ld||{}).filter(q=>q[1].a>=1);h+=ls.length?ls.map(([c,e])=>row('&nbsp;&nbsp;'+CARGO[c].e+' '+CARGO[c].n,fmt(e.a))).join(''):'<p class="mut">Leer</p>'}
@@ -1128,7 +1169,7 @@ function showIndPickerOld(){openPanel('Industrie gründen',()=>`<p class="mut">P
 ACT.pi=id=>{selInd=id;showIndPicker();if(W<700)closePanel()};
 
 let ovTab='cities';
-function showOverview(tab){ovTab=tab||ovTab;selObj=-1;openPanel('Übersicht',()=>{let h='<div class="tabs">'+[['cities','Städte'],['vehs','Fahrzeuge'],['subs','Aufträge'],['fin','Finanzen'],['rank','Rangliste'],['ach','Erfolge'],['news','Nachrichten']].map(([k,n])=>`<button class="${k==ovTab?'on':''}" data-a="ov" data-v="${k}">${n}</button>`).join('')+'</div>';
+function showOverview(tab){ovTab=tab||ovTab;selObj=-1;openPanel('Übersicht',()=>{let h='<div class="tabs">'+[['cities','Städte'],['vehs','Fahrzeuge'],['inds','Betriebe'],['subs','Aufträge'],['fin','Finanzen'],['rank','Rangliste'],['ach','Erfolge'],['news','Nachrichten']].map(([k,n])=>`<button class="${k==ovTab?'on':''}" data-a="ov" data-v="${k}">${n}</button>`).join('')+'</div>';
  if(ovTab=='cities')h+='<div class="list">'+cities.slice().sort((a,b)=>b.pop-a.pop).map(c=>{const nd=NEEDS[stageOf(c.pop)];const bl=nd.length&&c.sat<.35;return`<button data-a="oc" data-v="${c.id}"><span>${esc(c.name)} <span class="mut">${STAGE[stageOf(c.pop)]}</span></span><span>${fmt(c.pop)} ${bl?'<span class="bad">⚠️</span>':''}</span></button>`}).join('')+'</div>';
  else if(ovTab=='vehs'){const mv=pv();for(const net of ['road','rail','water','air']){const vs=mv.filter(v=>VMB[v.m].net==net);if(!vs.length)continue;const sc=vs.reduce((a,v)=>a+servCost(v),0),rc=vs.reduce((a,v)=>a+(renewCost(v)??0),0),rn=vs.filter(v=>renewCost(v)!=null).length,old=vs.filter(v=>age(v)>MAXAGE[net]).length;
    h+=`<h3>${NETN[net]} · ${vs.length} Fahrzeuge${old?` · <span class="bad">${old} veraltet</span>`:''}</h3><div class="acts" style="margin-top:0"><button data-a="bulk" data-v="serv:${net}">🔧 Alle warten (${eur(sc)})</button><button data-a="bulk" data-v="renew:${net}" ${rn?'':'disabled'}>⬆️ ${rn} erneuern (${eur(rc)})</button></div>`}
@@ -1137,6 +1178,9 @@ function showOverview(tab){ovTab=tab||ovTab;selObj=-1;openPanel('Übersicht',()=
   if(LL.length)h+=`<h3>Linien · ${LL.length}</h3><div class="vc">`+LL.map(l=>{const v=l.vs[0];const lost=l.vs.some(q=>q.state=='lost');return`<button data-a="ovv" data-v="${v.id}"><b>${VI(v)}</b><span>${esc(rn(v))}${lost?' <span class="bad">⚠️</span>':''}</span><em class="${l.p>=0?'ok':'bad'}">${eur(l.p)}</em><small>${l.vs.length}× ${VMB[v.m].n} · ${CARGO[v.cargo].e} ${CARGO[v.cargo].n}</small><i><u style="width:${Math.round(Math.abs(l.p)/mxl*100)}%;background:${l.p>=0?'var(--grn)':'var(--red)'}"></u></i></button>`}).join('')+'</div>';
   const mxv=Math.max(1,...mv.map(v=>Math.abs(v.profY)));
   h+=mv.length?`<details class="tips"><summary>🚗 Alle Fahrzeuge einzeln (${mv.length})</summary><div class="vc">`+mv.slice().sort((a,b)=>b.profY-a.profY).map(v=>`<button data-a="ovv" data-v="${v.id}"><b>${VI(v)}</b><span>${esc(v.name)}${v.state=='lost'?' <span class="bad">⚠️</span>':''}${age(v)>MAXAGE[VMB[v.m].net]?' ⏳':''}${v.brk>0?' 🔧':''}</span><em class="${v.profY>=0?'ok':'bad'}">${eur(v.profY)}</em><small>${esc(rn(v))}</small><i><u style="width:${Math.round(Math.abs(v.profY)/mxv*100)}%;background:${v.profY>=0?'var(--grn)':'var(--red)'}"></u></i></button>`).join('')+'</div></details>':'<p class="mut">Noch keine Fahrzeuge. Baue zwei Haltestellen und tippe auf 🚌 Fahrzeuge.</p>';}
+ else if(ovTab=='inds'){const au=(G.auc||[]).filter(a=>objs[a.id]);if(au.length)h+='<h3>🔨 Laufende Versteigerungen</h3><div class="vc">'+au.map(a=>{const o=objs[a.id];return`<button data-a="oind" data-v="${a.id}"><b>${IND[o.t].e}</b><span>${esc(o.name)}</span><em>${eur(a.bid)}</em><small>${a.lead=='me'?'Du führst':esc(G.ai.name)+' führt'} · bis ${dateStr(a.end)}</small></button>`}).join('')+'</div>';
+  const own=G.inds.filter(id=>objs[id]&&objs[id].own=='me');h+=`<h3>🔑 Deine Betriebe · ${own.length}</h3>`+(own.length?'<div class="vc">'+own.map(id=>{const o=objs[id];return`<button data-a="oind" data-v="${id}"><b>${IND[o.t].e}</b><span>${esc(o.name)}</span><em class="ok">${eur(o.inc||0)}</em><small>${stars(ilv(o))} · ${fmt(o.lastTrans||0)} t abtransportiert</small></button>`}).join('')+'</div>':'<p class="mut">Noch keine. Gründe einen unter 🏙️ Stadt → Industrie oder ersteigere einen bestehenden (Betrieb antippen).</p>');
+  const oth=G.inds.filter(id=>objs[id]&&objs[id].own!='me').sort((a,b)=>ilv(objs[b])-ilv(objs[a]));h+=`<h3>Andere Betriebe · ${oth.length}</h3><div class="vc">`+oth.map(id=>{const o=objs[id];return`<button data-a="oind" data-v="${id}"><b>${IND[o.t].e}</b><span>${esc(o.name)}</span><em>${o.own=='ai'?'🏁':'frei'}</em><small>${stars(ilv(o))} · Wert ${eur(ival(o))}</small></button>`}).join('')+'</div>'}
  else if(ovTab=='rank'){const a=compVal('me'),b=compVal('ai'),mx=Math.max(a,b,1);h+=`<div style="margin:8px 0"><b>Deine Firma</b> · ${eur(a)}${bar(a/mx,'var(--grn)')}</div><div style="margin:8px 0"><b>${esc(G.ai.name)}</b> · ${eur(b)}${bar(b/mx,'#b03a2e')}</div><p class="mut">Firmenwert = Geld − Kredit + halber Fahrzeugwert. Die Konkurrenz baut eigene Buslinien zwischen Städten.</p>${row('Konkurrenz-Fahrzeuge',G.vehs.filter(v=>v.own=='ai').length)}${row('Zugunglücke bisher',G.stats.crash)}`}
  else if(ovTab=='ach'){const n=Object.keys(G.ach).length;h+=`<p><b>${n} von ${ACH.length}</b> Erfolgen</p>`+ACH.map(([id,nm,e])=>row((G.ach[id]?e:'🔒')+' '+nm,G.ach[id]?`<span class="ok">${dateStr(G.ach[id])}</span>`:'')).join('')}
  else if(ovTab=='subs'){h+=G.subs.length?G.subs.map(q=>`<div class="row"><span>${CARGO[q.c].e} ${CARGO[q.c].n}: ${esc(subName(q.from))} → ${esc(subName(q.to))}</span><span>${q.won?`<span class="ok">✓ doppelt bis ${dateStr(q.until)}</span>`:`<span class="mut">offen bis ${dateStr(q.exp)}</span>`}</span></div>`).join('')+'<p class="mut">Wer die Fracht als Erster von A nach B bringt, bekommt ein Jahr lang doppelte Bezahlung auf dieser Strecke.</p>':'<p class="mut">Gerade keine Aufträge. Neue kommen jeden Monat dazu.</p>';
@@ -1144,7 +1188,7 @@ function showOverview(tab){ovTab=tab||ovTab;selObj=-1;openPanel('Übersicht',()=
  else if(ovTab=='fin'){const f=G.fin,l=G.finL;h+=`<div class="big">${eur(G.money)}</div>${row('Kredit',eur(G.loan)+' (5 % Zinsen)')}<div class="acts"><button data-a="loan" data-v="1">+100.000 € Kredit</button><button data-a="loan" data-v="-1">100.000 € tilgen</button></div>
   <h3>Dieses Jahr</h3>${row('Einnahmen',eur(f.inc))}${row('Betriebskosten',eur(f.run))}${row('Bau',eur(f.bld))}${row('Fahrzeugkauf',eur(f.veh))}${row('Zinsen',eur(f.int))}`+(G.hist.length?'<h3>Verlauf</h3>'+(()=>{const mx=Math.max(1,...G.hist.map(q=>Math.max(q.inc,q.cost)));return G.hist.map(q=>`<div style="margin:4px 0"><span class="mut">${q.y}</span> ${eur(q.inc-q.cost)}<div class="bar"><i style="width:${q.inc/mx*100}%;background:var(--grn)"></i></div><div class="bar"><i style="width:${q.cost/mx*100}%;background:var(--red)"></i></div></div>`).join('')})():'')+(l?`<h3>Letztes Jahr</h3>${row('Einnahmen',eur(l.inc))}${row('Kosten gesamt',eur(l.run+l.bld+l.veh+l.int))}`:'')}
  else h+=G.news.map(n=>`<div class="row"><span>${esc(n.t)}</span><span class="mut">${dateStr(n.d)}</span></div>`).join('')||'<p class="mut">Keine Nachrichten.</p>';return h},ovTab!='news')}
-ACT.ov=t=>showOverview(t);
+ACT.ov=t=>showOverview(t);ACT.oind=id=>{const o=objs[+id];if(!o)return;jump(o.x+1,o.y+1);showInd(+id)};
 ACT.bulk=val=>{const[op,net]=val.split(':');const vs=pv().filter(v=>VMB[v.m].net==net);if(op=='serv'){const c=vs.reduce((a,v)=>a+servCost(v),0);if(!spend(c,'veh'))return;vs.forEach(v=>v.serv=G.day);toast(`${vs.length} Fahrzeuge gewartet – Zuverlässigkeit wieder hoch.`)}else{const rs=vs.filter(v=>renewCost(v)!=null);const c=rs.reduce((a,v)=>a+renewCost(v),0);if(G.money<c){toast(`Zu wenig Geld (${eur(c)} nötig).`);return}let n=0;rs.forEach(v=>{if(renew(v))n++});toast(`${n} Fahrzeuge auf das neueste Modell erneuert.`)}showOverview('vehs')};ACT.oc=id=>{const c=cities[+id];jump(c.x,c.y);showCity(+id)};ACT.ovv=id=>{const v=G.vehs.find(q=>q.id==+id);if(v){const p=posAt(v,0);jump(Math.floor(p[0]),Math.floor(p[1]));showVeh(v.id)}};
 ACT.loan=d=>{if(+d>0){if(G.loan>=750000){toast('Höchstkredit 750.000 € erreicht.');return}G.loan+=100000;G.money+=100000}else{if(G.loan<=0)return;if(G.money<100000){toast('Nicht genug Geld zum Tilgen.');return}G.loan-=100000;G.money-=100000}showOverview('fin')};
 
@@ -1163,6 +1207,7 @@ ACT.mquit=()=>{save(G.slot,true);G=null;closePanel();showStart()};
 function showHelp(){openPanel("So geht's",()=>`<p><b>Ziel:</b> Lass die Städte groß werden und verdiene Geld mit Transport.</p>
 <h3>Städte</h3><p>Städte wachsen von selbst. Ab <b>500</b> Einwohnern brauchen sie 🍞 Lebensmittel, ab <b>2.000</b> zusätzlich 🧱 Baustoffe, ab <b>6.000</b> 📦 Waren. Fehlen die Lieferungen, wächst die Stadt kaum noch. Behörden entstehen automatisch; du kannst sie früher bauen. Wohnzonen zeigen der Stadt, wo sie bauen soll.</p>
 <h3>Lieferketten</h3><p>🌾 Bauernhof → 🥫 Lebensmittelfabrik → Stadt<br>🌲 Forstbetrieb → 🪚 Sägewerk → Stadt<br>⛏️ Erz + ⚫ Kohle → 🏭 Stahlwerk → ⚙️ Fabrik → Stadt<br>⚫ Kohle → ⚡ Kraftwerk</p>
+<h3>Neu in v2.7: Betriebe</h3><p>Betriebe steigen von selbst bis Stufe V, je mehr abtransportiert wird – und fallen zurück, wenn kaum etwas abgeholt wird. Die Produktion schwankt jeden Monat (Jahreszeit, Rekordmonate, Störungen). Freie Betriebe kannst du ersteigern – die Konkurrenz bietet mit. Eigene Betriebe bringen Betriebsgewinn.</p>
 <h3>Neu in v2.6</h3><p>Handy: Werkzeugleiste in Gruppen (Bauen, Linie, Stadt), Menüs zum Ziehen größer und kleiner, alle Bau-Menüs als Karten. Übersicht zeigt Linien mit Gewinnbalken. Rote Punkte bei „Verbindung zeigen“ antippen schließt Lücken. Oberleitung abbauen, Spielstand exportieren und importieren.</p>
 <h3>Neu in v2.4</h3><p>Beim Anlegen einer Linie wählst du erst die Fahrzeugart (Bus, Post, LKW, Zug, Schiff, Flugzeug) und dann das Modell bzw. die Lok – künftige Modelle stehen grau mit Jahreszahl dabei. ⚡ E-Loks und Schnellzüge brauchen Oberleitung: 🛤️ Gleis → ⚡ Oberleitung und einmal auf die Strecke tippen. „Verbindung auf der Karte zeigen“ macht Lücken im Netz sichtbar.</p>
 <h3>Neu in v2.2: Fracht automatisch</h3><p>🔄 Bei LKW, Güterzug, Schiff und Frachtflugzeug gibt es die Fracht „Automatisch“: An jedem Halt wird abgeladen, was dort angenommen wird, und aufgeladen, was ein späterer Halt braucht – z. B. A Getreide → B Lebensmittelfabrik → Stadt C. Bestehende Fahrzeuge kann man im Fahrzeug-Fenster umstellen.</p>
