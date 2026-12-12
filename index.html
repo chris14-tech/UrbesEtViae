@@ -49,7 +49,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#0f1720;bor
 <div id="toasts"></div>
 <div id="hint"></div>
 <div id="bbar" hidden><span id="btxt"></span><button id="bok" class="pri"></button><button id="bx" aria-label="Abbrechen">✕</button></div>
-<div id="ver">v2.1</div>
+<div id="ver">v2.2</div>
 
 <style>
 #panel{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 54px);width:360px;max-height:calc(100% - 150px);background:var(--pan);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;z-index:4;box-shadow:0 10px 30px #0008}
@@ -139,6 +139,8 @@ function fbm(x,y,s){let v=0,a=.5,f=1,t=0;for(let o=0;o<4;o++){v+=vnoise(x*f,y*f,
 /* ---------- Spieldaten ---------- */
 const CARGO={pax:{n:'Passagiere',e:'🧑',c:'#f4c542',r:.9},mail:{n:'Post',e:'✉️',c:'#e94f37',r:1.3},grain:{n:'Getreide',e:'🌾',c:'#e3c35a',r:1.5},wood:{n:'Holz',e:'🪵',c:'#8b5a2b',r:1.5},ore:{n:'Erz',e:'🪨',c:'#a0522d',r:1.4},coal:{n:'Kohle',e:'⚫',c:'#3a3a3a',r:1.4},food:{n:'Lebensmittel',e:'🍞',c:'#7cc36b',r:2.1},mat:{n:'Baustoffe',e:'🧱',c:'#c97b4a',r:1.9},steel:{n:'Stahl',e:'🔩',c:'#8fa3b8',r:1.9},goods:{n:'Waren',e:'📦',c:'#5b7fd6',r:2.4}};
 const ALLC=Object.keys(CARGO);
+CARGO.auto={n:'Automatisch',e:'🔄',c:'#9a8a6a',r:1};
+const frC=s=>Object.keys(s).filter(c=>FREIGHT.includes(c));
 const FREIGHT=['grain','wood','ore','coal','food','mat','steel','goods'];
 const IND={
  farm:{n:'Bauernhof',e:'🌾',w:3,h:3,out:'grain',prod:80,cost:90000,ter:4,mc:'#d4b24c',parts:[[1.0,1.1,1.3,.9,14,'#b33a2e','g','#6d2a22'],[2.35,1.3,.45,.45,30,'#c9cdd2','p','#8a9096']]},
@@ -332,7 +334,7 @@ function stCover(s){const r=s.t=='road'?3:s.t=='air'?10:4;const pc={};const inds
  if(tot+s.jobs>=30){s.acc.pax=s.acc.mail=1;s.sup.pax=s.sup.mail=1}if(s.indJ>0){s.sup.goods=1;s.acc.steel=1}
  if(tot>=100){s.acc.food=s.acc.mat=s.acc.goods=1}
  for(const id of s.inds){const I=IND[objs[id].t];(I.in||[]).forEach(c=>s.acc[c]=1);if(I.out)s.sup[I.out]=1}}
-function recomputeServe(){for(const id of G.st){objs[id].serve={}}for(const v of G.vehs)for(const sid of v.route){const s=objs[sid];if(s)s.serve[v.cargo]=1}}
+function recomputeServe(){for(const id of G.st){objs[id].serve={}}for(const v of G.vehs)for(const sid of v.route){const s=objs[sid];if(!s)continue;if(v.cargo=='auto'){for(const c of frC(s.sup))if(v.route.some(o=>o!==sid&&objs[o]&&objs[o].acc[c]))s.serve[c]=1}else s.serve[v.cargo]=1}}
 function stName(x,y,t){const[c,d]=nearestCity(x,y);let base=c?c.name:'Station';
  if(c&&d>cRad(c)+6){let bi=null,bd=1e9;for(const id of G.inds){const o=objs[id];const dd=Math.hypot(o.x-x,o.y-y);if(dd<bd){bd=dd;bi=o}}base=bi&&bd<9?bi.name:c.name+' Land'}
  const suf=t=='rail'?' Bf':t=='port'?' Hafen':t=='air'?' Flughafen':'';let name=base+suf;const used=new Set(G.st.map(i=>objs[i].name));
@@ -368,7 +370,11 @@ function plan(v,from){const M=VMB[v.m];v.route=v.route.filter(id=>objs[id]);if(v
 function crash(a,b){for(const v of[a,b]){v.state='crash';v.wait=15;v.load=0}G.stats.crash++;const p=posAt(a,0);floats.push({x:p[0],y:p[1],t:'💥 Unfall',life:3});news(`💥 Zugunglück! ${a.name} und ${b.name} sind zusammengestoßen. Lösung: zwei Gleise, eins pro Richtung, mit Signalen.`)}
 function trainTiles(v){const r=[v.tile];for(let j=1;j<=v.wag;j++){const p=posAt(v,j*.62);r.push(idx(Math.min(N-1,Math.floor(p[0])),Math.min(N-1,Math.floor(p[1]))))}return r}
 function buildTocc(){TOCC=new Map();for(const v of G.vehs){if(VMB[v.m].net!='rail')continue;for(const t of trainTiles(v))if(!TOCC.has(t))TOCC.set(t,v)}}
-function arrive(v){v.prog=0;v.state='load';v.wait=1;const sid=v.route[v.oi];const s=objs[sid];if(!s)return;
+function arriveAuto(v,sid,s){v.ld=v.ld||{};for(const c in v.ld){const e=v.ld[c];if(e.a>=1&&s.acc[c]&&e.src!==sid){deliverC(v,s,c,e.a,e.src,e.lday);delete v.ld[c]}else if(e.a<1)delete v.ld[c]}
+ const later=v.route.filter(id=>id!==sid).map(id=>objs[id]).filter(Boolean);let tot=Object.values(v.ld).reduce((a,e)=>a+e.a,0);
+ for(const c of frC(s.wait)){const w=s.wait[c];if(w<1||!later.some(o=>o.acc[c]))continue;const take=Math.min(w,v.cap-tot);if(take<1)continue;const e=v.ld[c]||(v.ld[c]={a:0,src:sid,lday:G.day});if(e.a<1){e.src=sid;e.lday=G.day}e.a+=take;s.wait[c]=w-take;tot+=take;v.wait+=.6}
+ v.load=tot}
+function arrive(v){v.prog=0;v.state='load';v.wait=1;const sid=v.route[v.oi];const s=objs[sid];if(!s)return;if(v.cargo=='auto'){arriveAuto(v,sid,s);return}
  const loc=(v.cargo=='pax'||v.cargo=='mail')&&!v.own&&objs[v.src]&&objs[v.src].c>=0&&objs[v.src].c==s.c;if(v.load>0&&s.acc[v.cargo]&&v.src!==sid&&!loc)deliver(v,s);
  const w=s.wait[v.cargo]||0;const take=Math.min(w,v.cap-v.load);
  if(take>=1){if(v.load<1){v.src=sid;v.lday=G.day}v.load+=take;s.wait[v.cargo]=w-take;v.wait+=.6;if(v.cargo=='pax'&&s.c>=0)cities[s.c].paxOut+=take}}
@@ -378,13 +384,13 @@ function addSub(c,from,to){if(G.subs.some(q=>q.c==c&&q.from.id==from.id&&q.to.id
 function subTick(){G.subs=G.subs.filter(q=>q.won?G.day<q.until:G.day<q.exp);if(G.subs.filter(q=>!q.won).length>=3||R()<.55)return;
  if(R()<.5){const a=cities[ri(0,cities.length-1)];const cand=cities.filter(b=>b!==a&&Math.hypot(a.x-b.x,a.y-b.y)>12&&Math.hypot(a.x-b.x,a.y-b.y)<70);if(cand.length)addSub('pax',{k:'c',id:a.id},{k:'c',id:cand[ri(0,cand.length-1)].id})}
  else{const prim=G.inds.filter(id=>IND[objs[id].t].prod);if(!prim.length)return;const fid=prim[ri(0,prim.length-1)],f=objs[fid],out=IND[f.t].out;let best=null,bd=1e9;for(const id of G.inds){const o=objs[id];const I=IND[o.t];if(!I.in||!I.in.includes(out))continue;const d=Math.hypot(o.x-f.x,o.y-f.y);if(d>8&&d<bd){bd=d;best=id}}if(best!=null&&bd<90)addSub(out,{k:'i',id:fid},{k:'i',id:best})}}
-function deliver(v,s){const amt=v.load;const src=objs[v.src];const dist=src?Math.max(2,Math.abs(src.x-s.x)+Math.abs(src.y-s.y)):10;
- const days=G.day-v.lday;const tf=Math.max(.35,Math.min(1,1-Math.max(0,days-(dist/3+8))/(dist/2+60)));
- let mult=1;if(src)for(const sb of G.subs){if(sb.c!=v.cargo)continue;if(subMatch(sb.from,src)&&subMatch(sb.to,s)){if(!sb.won&&v.own!='ai'){sb.won=true;sb.until=G.day+365;G.stats.subs++;news(`Auftrag erfüllt: ${CARGO[sb.c].n} von ${subName(sb.from)} nach ${subName(sb.to)} – 1 Jahr doppelte Bezahlung! 🎉`)}if(G.day<sb.until)mult=2}}
- const pay=Math.round(amt*dist*CARGO[v.cargo].r*tf*mult);if(v.own=='ai')G.ai.money+=pay;else if(!v.own){G.money+=pay;G.fin.inc+=pay;floats.push({x:s.x+.5,y:s.y+.5,t:'+'+eur(pay),life:2})}v.profY+=pay;
- const c=v.cargo;if((c=='food'||c=='mat'||c=='goods')&&s.c>=0){const ct=cities[s.c];ct.deliv[c]=(ct.deliv[c]||0)+amt}
- for(const id of s.inds){const o=objs[id];if(!o)continue;const I=IND[o.t];if(I.in&&I.in.includes(c)){if(I.out)o.pend+=amt;o.recv=(o.recv||0)+amt;break}}
- v.load=0;v.src=-1}
+function deliver(v,s){deliverC(v,s,v.cargo,v.load,v.src,v.lday);v.load=0;v.src=-1}
+function deliverC(v,s,cg,amt,srcId,lday){const src=objs[srcId];const dist=src?Math.max(2,Math.abs(src.x-s.x)+Math.abs(src.y-s.y)):10;
+ const days=G.day-lday;const tf=Math.max(.35,Math.min(1,1-Math.max(0,days-(dist/3+8))/(dist/2+60)));
+ let mult=1;if(src)for(const sb of G.subs){if(sb.c!=cg)continue;if(subMatch(sb.from,src)&&subMatch(sb.to,s)){if(!sb.won&&v.own!='ai'){sb.won=true;sb.until=G.day+365;G.stats.subs++;news(`Auftrag erfüllt: ${CARGO[sb.c].n} von ${subName(sb.from)} nach ${subName(sb.to)} – 1 Jahr doppelte Bezahlung! 🎉`)}if(G.day<sb.until)mult=2}}
+ const pay=Math.round(amt*dist*CARGO[cg].r*tf*mult);if(v.own=='ai')G.ai.money+=pay;else if(!v.own){G.money+=pay;G.fin.inc+=pay;floats.push({x:s.x+.5,y:s.y+.5,t:'+'+eur(pay),life:2})}v.profY+=pay;
+ const c=cg;if((c=='food'||c=='mat'||c=='goods')&&s.c>=0){const ct=cities[s.c];ct.deliv[c]=(ct.deliv[c]||0)+amt}
+ for(const id of s.inds){const o=objs[id];if(!o)continue;const I=IND[o.t];if(I.in&&I.in.includes(c)){if(I.out)o.pend+=amt;o.recv=(o.recv||0)+amt;break}}}
 function passable(t,net,from){if(net=='air')return true;if(net=='water')return ter[t]==1;if(net=='road'){if(!road[t])return false;if(from===undefined)return true;const ddx=t%N-from%N,ddy=((t/N)|0)-((from/N)|0);const d=DB.find(q=>q[0]==ddx&&q[1]==ddy);return!!(d&&(roadc[from]&d[2])&&(roadc[t]&d[3]))}if(!rail[t])return false;if(from===undefined)return true;const dx=t%N-from%N,dy=((t/N)|0)-((from/N)|0);const qi=DB.findIndex(q=>q[0]==dx&&q[1]==dy);if(qi<0)return false;const d=DB[qi];return!!((rail[from]&d[2])&&(rail[t]&d[3])&&!(SIG[from]>=0&&SIG[from]!=qi)&&!(SIG[t]>=0&&SIG[t]==(qi^1)))}
 function vStep(v,dt){
  if(v.state=='crash'){v.wait-=dt;if(v.wait<=0){G.vehs=G.vehs.filter(q=>q!==v);recomputeServe();if(follow==v.id)follow=-1}return}
@@ -569,7 +575,7 @@ function drawSignal(x,y,i,k){const e=SIG[i],bad=BADSIG.has(i),m=rail[i]&15;let o
 /* ---------- Fahrzeugalter ---------- */
 const age=v=>(G.day-(v.built??G.day))/365;
 function rel(v){const mx=MAXAGE[VMB[v.m].net];return Math.max(.2,1-(G.day-(v.serv??v.built??G.day))/365*.12-Math.max(0,age(v)-mx)/mx)}
-function bestModel(v){const M=VMB[v.m];const c=availM().filter(m=>m.net==M.net&&(m.cargo||ALLC).includes(v.cargo));return c.sort((a,b)=>b.from-a.from)[0]||M}
+function bestModel(v){const M=VMB[v.m];const c=availM().filter(m=>m.net==M.net&&(v.cargo=='auto'?(m.cargo||ALLC).some(q=>FREIGHT.includes(q)):(m.cargo||ALLC).includes(v.cargo)));return c.sort((a,b)=>b.from-a.from)[0]||M}
 function renewCost(v){const nm=bestModel(v);if(nm.id==v.m&&age(v)<MAXAGE[nm.net]*.6)return null;return Math.round(nm.price+(nm.wag?v.wag*WAGP:0)-v.value*.5)}
 function renew(v){const nm=bestModel(v),c=renewCost(v);if(c==null)return false;if(!spend(c,'veh'))return false;v.m=nm.id;v.value=nm.price+(nm.wag?v.wag*WAGP:0);v.built=G.day;v.serv=G.day;v.oldMsg=0;v.cap=nm.wag?v.wag*wagCap(v.cargo):nm.cap;v.name=(v.own=='ai'?'Mercator ':'')+nm.sh+' '+v.id;return true}
 function servCost(v){return Math.round(v.value*.04)}
@@ -764,20 +770,21 @@ function texture(x,y,i,k){const t=ter[i];if(t==1)return;for(let j=0;j<4;j++){con
 function diamond(x,y,fill,stroke){const a=W2S(x,y),b=W2S(x+1,y),c=W2S(x+1,y+1),d=W2S(x,y+1);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.lineTo(c[0],c[1]);ctx.lineTo(d[0],d[1]);ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1.5;ctx.stroke()}}
 function areaOutline(x0,y0,x1,y1,col){const a=W2S(x0,y0),b=W2S(x1,y0),c=W2S(x1,y1),d=W2S(x0,y1);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.lineTo(c[0],c[1]);ctx.lineTo(d[0],d[1]);ctx.closePath();ctx.fillStyle=col+'22';ctx.fill();ctx.strokeStyle=col;ctx.lineWidth=2;ctx.stroke()}
 function vehCols(v){const M=VMB[v.m];return M.net=='road'?(M.cargo.length==1?M.col:M.col):M.col}
+function vcol(v){if(v.cargo!='auto')return CARGO[v.cargo].c;const e=Object.entries(v.ld||{}).filter(q=>q[1].a>=1).sort((a,b)=>b[1].a-a[1].a)[0];return e?CARGO[e[0]].c:'#8a8a8a'}
 function planeAlt(v,k){if(v.state!='move')return 0;const a=v.pi+v.prog,b=v.path.length-1-a;return Math.min(1,Math.min(a,b)/5)*70*k}
 function drawVeh(v,k){const M=VMB[v.m];const hp=posAt(v,0);if(M.net!='air'&&ter[idx(Math.min(N-1,Math.floor(hp[0])),Math.min(N-1,Math.floor(hp[1])))]==5)return;
  if(M.net=='air'){const alt=planeAlt(v,k);let dx=hp[2],dy=hp[3];if(!dx&&!dy){dx=v.dx;dy=v.dy}const hz=Math.abs(dx)>=Math.abs(dy);if(alt>0){const g=W2S(hp[0],hp[1]);ctx.fillStyle='rgba(10,16,8,.22)';ctx.beginPath();ctx.ellipse(g[0]+alt*.35,g[1]+alt*.06,TW*.32,TW*.13,0,0,7);ctx.fill()}
   const L=.8,Wd=.16;box(hp[0]-(hz?L:Wd)/2,hp[1]-(hz?Wd:L)/2,hz?L:Wd,hz?Wd:L,5*k,M.col,null,alt,true);box(hp[0]-(hz?.1:.45),hp[1]-(hz?.45:.1),hz?.2:.9,hz?.9:.2,1.5*k,'#c8ccd0',null,alt+2*k,true);if(NIGHT>.05&&alt>0)LAMPS.push(up(W2S(hp[0],hp[1]),alt));return}
  if(v.state=='crash'){const p=W2S(hp[0],hp[1]);box(hp[0]-.3,hp[1]-.18,.6,.36,8*k,'#3a3634');const t=performance.now()/600;for(let j=0;j<4;j++){const ph=(t+j/4)%1;ctx.fillStyle=j%2?`rgba(255,140,40,${.8*(1-ph)})`:`rgba(90,90,90,${.6*(1-ph)})`;ctx.beginPath();ctx.arc(p[0]+ph*10*k,p[1]-10*k-ph*40*k,(4+ph*10)*k,0,7);ctx.fill()}return}
  if(v.brk>0&&TW>=24){const p=W2S(hp[0],hp[1]);ctx.fillStyle='rgba(200,200,200,.7)';ctx.beginPath();ctx.arc(p[0],p[1]-18*k,5*k,0,7);ctx.fill()}
- if(M.net=='water'){let dx=hp[2],dy=hp[3];if(!dx&&!dy){dx=v.dx;dy=v.dy}const hz=Math.abs(dx)>=Math.abs(dy);const w=hz?.84:.34,h=hz?.34:.84;box(hp[0]-w/2,hp[1]-h/2,w,h,5*k,M.col);box(hp[0]-w/4-(hz?.12:0),hp[1]-h/4-(hz?0:.12),w/2.6,h/2.6,7*k,'#ecebe6',null,5*k);if(v.cargo!='pax'&&v.cargo!='mail'&&v.load>0)box(hp[0]+(hz?.12:-.1),hp[1]+(hz?-.1:.12),.2,.2,5*k,CARGO[v.cargo].c,null,5*k);return}
+ if(M.net=='water'){let dx=hp[2],dy=hp[3];if(!dx&&!dy){dx=v.dx;dy=v.dy}const hz=Math.abs(dx)>=Math.abs(dy);const w=hz?.84:.34,h=hz?.34:.84;box(hp[0]-w/2,hp[1]-h/2,w,h,5*k,M.col);box(hp[0]-w/4-(hz?.12:0),hp[1]-h/4-(hz?0:.12),w/2.6,h/2.6,7*k,'#ecebe6',null,5*k);if(v.cargo!='pax'&&v.cargo!='mail'&&v.load>0)box(hp[0]+(hz?.12:-.1),hp[1]+(hz?-.1:.12),.2,.2,5*k,vcol(v),null,5*k);return}
  if(NIGHT>.05&&M.net=='road'){const q=W2S(hp[0]+(v.dx||0)*.3,hp[1]+(v.dy||0)*.3);LAMPS.push(q)}
  const draw=(p,len,wid,ht,col,top)=>{let ux=p[2],uy=p[3];const Ln=Math.hypot(ux,uy);if(Ln<1e-6){ux=v.dx||1;uy=v.dy||0}else{ux/=Ln;uy/=Ln}let px=p[0],py=p[1];
   if(M.net=='road'&&v.m!='tram'){px+=-uy*.16;py+=ux*.16}
   boxO(px,py,ux,uy,len,wid,ht,col,top)};
  if(v.m=='tram'){draw(posAt(v,.42),.46,.26,10*k,M.col,'#c9cbcf');draw(posAt(v,0),.5,.26,10*k,M.col,'#c9cbcf');return}
- if(M.net=='road'){const p=posAt(v,0);if(v.cargo=='pax'||v.cargo=='mail')draw(p,.56,.28,9*k,v.own=='ai'?'#b03a2e':M.col);else{draw(p,.6,.28,6*k,M.col);const q=posAt(v,.08);draw(q,.42,.26,10*k,CARGO[v.cargo].c,v.load>0?sh(CARGO[v.cargo].c,1.15):null)}}
- else{for(let j=v.wag;j>=1;j--){const p=posAt(v,j*.62);draw(p,.52,.3,10*k,CARGO[v.cargo].c,v.load>0?null:'#8a8a8a')}draw(posAt(v,0),.56,.32,13*k,M.col)}}
+ if(M.net=='road'){const p=posAt(v,0);if(v.cargo=='pax'||v.cargo=='mail')draw(p,.56,.28,9*k,v.own=='ai'?'#b03a2e':M.col);else{draw(p,.6,.28,6*k,M.col);const q=posAt(v,.08);draw(q,.42,.26,10*k,vcol(v),v.load>0?sh(CARGO[v.cargo].c,1.15):null)}}
+ else{for(let j=v.wag;j>=1;j--){const p=posAt(v,j*.62);draw(p,.52,.3,10*k,vcol(v),v.load>0?null:'#8a8a8a')}draw(posAt(v,0),.56,.32,13*k,M.col)}}
 function render(time){ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle='#161a14';ctx.fillRect(0,0,W,H);if(!G)return;
  if(follow>=0){const v=G.vehs.find(q=>q.id==follow);if(v){const p=posAt(v,0);cx=p[0];cy=p[1]}else follow=-1}
  ox=W/2-(cx-cy)*TW/2;oy=H/2-(cx+cy)*TW/4;const k=TW/64;
@@ -935,11 +942,13 @@ function showInd(id){const o=objs[id];selObj=-1;openPanel(o.name,()=>{if(!objs[i
  if(I.prod)h+='<p class="mut">Wird gut abtransportiert (über 60 %), steigt die Produktion.</p>';return h},true)}
 function showVeh(vid){const v=G.vehs.find(q=>q.id==vid);if(!v)return;selObj=-1;openPanel(v.name,()=>{if(!G.vehs.includes(v))return'<p>Verkauft.</p>';const M=VMB[v.m];
  let h=`<div class="mut">${M.n}${v.wag?' · '+v.wag+' Wagen':''} · ${CARGO[v.cargo].e} ${CARGO[v.cargo].n}</div>`;
- h+=row('Ladung',`${fmt(v.load)} / ${fmt(v.cap)}`)+bar(v.load/v.cap,'#6fb6ff');
+ h+=row('Ladung',`${fmt(v.load)} / ${fmt(v.cap)}`)+bar(v.load/v.cap,'#6fb6ff');if(v.cargo=='auto'){const ls=Object.entries(v.ld||{}).filter(q=>q[1].a>=1);h+=ls.length?ls.map(([c,e])=>row('&nbsp;&nbsp;'+CARGO[c].e+' '+CARGO[c].n,fmt(e.a))).join(''):'<p class="mut">Leer</p>'}
  const st=v.state=='crash'?'<span class="bad">💥 Unfall</span>':v.wt>2?'<span class="bad">🚦 Wartet – Gleis belegt</span>':v.state=='lost'?'<span class="bad">⚠️ Keine Route gefunden</span>':v.state=='load'?'Lädt / entlädt':'Fährt nach '+esc(objs[v.route[v.oi]]?.name||'?');h+=row('Status',st);
  h+=row('Gewinn dieses Jahr',`<span class="${v.profY>=0?'ok':'bad'}">${eur(v.profY)}</span>`)+row('Gewinn letztes Jahr',v.profL?eur(v.profL):'–');const mx=MAXAGE[M.net];h+=row('Alter',`${age(v).toFixed(1)} / ${mx} Jahre${age(v)>mx?' <span class="bad">veraltet</span>':''}`)+row('Zuverlässigkeit',Math.round(rel(v)*100)+' %')+bar(rel(v));if(v.brk>0)h+='<p class="bad">🔧 Panne – wird repariert</p>';if(v.state=='crash')h+='<p class="bad">💥 Verunglückt</p>';if(v.own)return h+(v.own=='ai'?'<p class="mut">Fahrzeug der Konkurrenz.</p>':'<p class="mut">🏛️ Wird von der Stadt selbst betrieben.</p>');
- h+='<h3>Fahrplan</h3>'+v.route.map((s,i)=>row((i==v.oi?'▶ ':'')+esc(objs[s]?.name||'abgerissen'),objs[s]&&objs[s].acc[v.cargo]?'<span class="tag">📥 nimmt an</span>':'')).join('');
+ h+='<h3>Fahrplan</h3>'+v.route.map((s,i)=>row((i==v.oi?'▶ ':'')+esc(objs[s]?.name||'abgerissen'),v.cargo=='auto'?(objs[s]?`<span class="tag">📤 ${frC(objs[s].sup).map(c=>CARGO[c].e).join('')||'–'} 📥 ${frC(objs[s].acc).map(c=>CARGO[c].e).join('')||'–'}</span>`:''):objs[s]&&objs[s].acc[v.cargo]?'<span class="tag">📥 nimmt an</span>':'')).join('');
+ if(!v.own&&v.cargo!='pax'&&v.cargo!='mail'){const opts=((M.cargo||ALLC).some(c=>FREIGHT.includes(c))?['auto']:[]).concat((M.cargo||ALLC).filter(c=>FREIGHT.includes(c)));h+='<h3>Fracht ändern</h3><div class="chips">'+opts.map(c=>`<button class="${c==v.cargo?'on':''}" data-a="vcargo" data-v="${v.id}:${c}">${CARGO[c].e} ${CARGO[c].n}</button>`).join('')+'</div>'}
  h+=`<div class="acts"><button data-a="follow" data-v="${v.id}">${follow==v.id?'Nicht folgen':'Folgen'}</button><button data-a="clone" data-v="${v.id}">Noch eins (${eur(v.value)})</button><button data-a="sell" data-v="${v.id}">Verkaufen (${eur(v.value*.5)})</button><button data-a="vserv" data-v="${v.id}">🔧 Warten (${eur(servCost(v))})</button>${renewCost(v)!=null?`<button data-a="vrenew" data-v="${v.id}">⬆️ Erneuern: ${bestModel(v).n} (${eur(renewCost(v))})</button>`:''}</div>`;return h},true)}
+ACT.vcargo=val=>{const[id,c]=val.split(':');const v=G.vehs.find(q=>q.id==+id);if(!v||v.cargo==c)return;const M=VMB[v.m];if(v.load>=1)toast('Die bisherige Ladung wird dabei abgeladen.');v.cargo=c;v.load=0;v.ld={};v.src=-1;v.cap=M.wag?v.wag*wagCap(c):M.cap;recomputeServe();toast(`${v.name}: Fracht jetzt ${CARGO[c].n}.`)};
 ACT.vserv=id=>{const v=G.vehs.find(q=>q.id==+id);if(v&&spend(servCost(v),'veh')){v.serv=G.day;toast(v.name+' gewartet.')}};
 ACT.vrenew=id=>{const v=G.vehs.find(q=>q.id==+id);if(v&&renew(v))toast(v.name+' erneuert.')};
 ACT.follow=id=>{follow=follow==+id?-1:+id};
@@ -954,12 +963,12 @@ function fixCargo(){const M=VMB[LS.m];const cs=M.cargo||ALLC;if(!cs.includes(LS.
 function renderLine(){openPanel('Neue Linie',()=>{const M=VMB[LS.m];const ms=availM();
  let h='<h3>Fahrzeug</h3><div class="chips">'+ms.map(m=>`<button class="${m.id==LS.m?'on':''}" data-a="lm" data-v="${m.id}">${m.net=='rail'?'🚆':m.net=='water'?'🚢':m.net=='air'?'✈️':m.cargo.includes('pax')?'🚌':m.cargo.includes('mail')?'📮':'🚚'} ${m.n}</button>`).join('')+'</div>';
  h+=`<p class="mut">${M.wag?'Lok':'Kapazität '+M.cap} · ${M.spd} Felder/Tag · Betrieb ${eur(M.run)}/Jahr</p>`;
- h+='<h3>Fracht</h3><div class="chips">'+(M.cargo||ALLC).map(c=>`<button class="${c==LS.cargo?'on':''}" data-a="lc" data-v="${c}">${CARGO[c].e} ${CARGO[c].n}</button>`).join('')+'</div>';
+ h+='<h3>Fracht</h3><div class="chips">'+((M.cargo||ALLC).some(c=>FREIGHT.includes(c))?['auto']:[]).concat(M.cargo||ALLC).map(c=>`<button class="${c==LS.cargo?'on':''}" data-a="lc" data-v="${c}">${CARGO[c].e} ${CARGO[c].n}</button>`).join('')+'</div>';
  if(M.wag)h+=`<h3>Wagen</h3><div class="step"><button data-a="lw" data-v="-1">−</button><b>${LS.wag}</b><button data-a="lw" data-v="1">+</button><span class="mut">je ${wagCap(LS.cargo)} → ${LS.wag*wagCap(LS.cargo)} gesamt</span></div>`;
- const sts=G.st.map(id=>[id,objs[id]]).filter(([,s])=>stNet(s)==M.net&&mine(s)).sort((a,b)=>{const sc=s=>(s.sup[LS.cargo]?2:0)+(s.acc[LS.cargo]?1:0);return sc(b[1])-sc(a[1])||a[1].name.localeCompare(b[1].name)});
+ const sts=G.st.map(id=>[id,objs[id]]).filter(([,s])=>stNet(s)==M.net&&mine(s)).sort((a,b)=>{const sc=s=>LS.cargo=='auto'?frC(s.sup).length*2+frC(s.acc).length:(s.sup[LS.cargo]?2:0)+(s.acc[LS.cargo]?1:0);return sc(b[1])-sc(a[1])||a[1].name.localeCompare(b[1].name)});
  h+='<h3>Fahrplan (Reihenfolge antippen)</h3><div class="chips">'+(LS.stops.length?LS.stops.map((id,i)=>`<button data-a="lr" data-v="${i}">${i+1}. ${esc(objs[id]?.name||'?')} ✕</button>`).join(''):'<span class="mut">Noch keine Station gewählt.</span>')+'</div>';
- h+=`<div class="list">`+(sts.length?sts.map(([id,s])=>`<button data-a="la" data-v="${id}"><span>＋ ${esc(s.name)}${s.c>=0?` <span class="mut">· ${esc(cities[s.c].name)}</span>`:''}</span><span>${s.sup[LS.cargo]?`<span class="tag">📤 ${CARGO[LS.cargo].e}</span>`:''}${s.acc[LS.cargo]?` <span class="tag">📥 ${CARGO[LS.cargo].e}</span>`:''}</span></button>`).join(''):`<p class="mut">Noch keine passenden Stationen. Baue sie mit dem Werkzeug ${M.net=='rail'?'🚉 Bahnhof':M.net=='water'?'🚢 Hafen':M.net=='air'?'✈️ Flughafen':'🚏 Haltestelle'}.</p>`)+'</div>';
- h+='<p class="mut">📤 = liefert diese Fracht · 📥 = nimmt sie an. Eine gute Linie hat beides.</p>';if(LS.cargo=='pax'||LS.cargo=='mail')h+='<p class="mut">🏙️ Personen und Post nur von Stadt zu Stadt – innerhalb der Stadt fährt der Nahverkehr der Stadt.</p>';if(M.net=='rail')h+='<p class="bad">🚦 Mehr als ein Zug auf einer Strecke? Baue zwei Gleise (eins pro Richtung) mit Signalen und setze den Bahnhof auf beide Gleise – sonst droht ein Zugunglück.</p>';
+ h+=`<div class="list">`+(sts.length?sts.map(([id,s])=>`<button data-a="la" data-v="${id}"><span>＋ ${esc(s.name)}${s.c>=0?` <span class="mut">· ${esc(cities[s.c].name)}</span>`:''}</span><span>${LS.cargo=='auto'?(frC(s.sup).length?`<span class="tag">📤 ${frC(s.sup).map(c=>CARGO[c].e).join('')}</span>`:'')+(frC(s.acc).length?` <span class="tag">📥 ${frC(s.acc).map(c=>CARGO[c].e).join('')}</span>`:''):(s.sup[LS.cargo]?`<span class="tag">📤 ${CARGO[LS.cargo].e}</span>`:'')+(s.acc[LS.cargo]?` <span class="tag">📥 ${CARGO[LS.cargo].e}</span>`:'')}</span></button>`).join(''):`<p class="mut">Noch keine passenden Stationen. Baue sie mit dem Werkzeug ${M.net=='rail'?'🚉 Bahnhof':M.net=='water'?'🚢 Hafen':M.net=='air'?'✈️ Flughafen':'🚏 Haltestelle'}.</p>`)+'</div>';
+ h+='<p class="mut">📤 = liefert diese Fracht · 📥 = nimmt sie an. Eine gute Linie hat beides.</p>';if(LS.cargo=='auto')h+='<p class="ok">🔄 Automatisch: An jedem Halt wird abgeladen, was dort angenommen wird, und aufgeladen, was ein späterer Halt annimmt. Beispiel: A Getreide holen → B abladen, Lebensmittel holen → C abladen.</p>';if(LS.cargo=='pax'||LS.cargo=='mail')h+='<p class="mut">🏙️ Personen und Post nur von Stadt zu Stadt – innerhalb der Stadt fährt der Nahverkehr der Stadt.</p>';if(M.net=='rail')h+='<p class="bad">🚦 Mehr als ein Zug auf einer Strecke? Baue zwei Gleise (eins pro Richtung) mit Signalen und setze den Bahnhof auf beide Gleise – sonst droht ein Zugunglück.</p>';
  const price=(M.price+(M.wag?LS.wag*WAGP:0))*LS.n;
  h+=`<h3>Anzahl</h3><div class="step"><button data-a="ln" data-v="-1">−</button><b>${LS.n}</b><button data-a="ln" data-v="1">+</button></div><div class="acts"><button class="pri" data-a="lbuy" ${LS.stops.length<2?'disabled':''}>Kaufen · ${eur(price)}</button></div>`;return h})}
 ACT.lm=id=>{const old=VMB[LS.m].net;LS.m=id;if(VMB[id].net!=old)LS.stops=[];fixCargo();renderLine()};
@@ -1010,6 +1019,7 @@ ACT.mquit=()=>{save(G.slot,true);G=null;closePanel();showStart()};
 function showHelp(){openPanel("So geht's",()=>`<p><b>Ziel:</b> Lass die Städte groß werden und verdiene Geld mit Transport.</p>
 <h3>Städte</h3><p>Städte wachsen von selbst. Ab <b>500</b> Einwohnern brauchen sie 🍞 Lebensmittel, ab <b>2.000</b> zusätzlich 🧱 Baustoffe, ab <b>6.000</b> 📦 Waren. Fehlen die Lieferungen, wächst die Stadt kaum noch. Behörden entstehen automatisch; du kannst sie früher bauen. Wohnzonen zeigen der Stadt, wo sie bauen soll.</p>
 <h3>Lieferketten</h3><p>🌾 Bauernhof → 🥫 Lebensmittelfabrik → Stadt<br>🌲 Forstbetrieb → 🪚 Sägewerk → Stadt<br>⛏️ Erz + ⚫ Kohle → 🏭 Stahlwerk → ⚙️ Fabrik → Stadt<br>⚫ Kohle → ⚡ Kraftwerk</p>
+<h3>Neu in v2.2: Fracht automatisch</h3><p>🔄 Bei LKW, Güterzug, Schiff und Frachtflugzeug gibt es die Fracht „Automatisch“: An jedem Halt wird abgeladen, was dort angenommen wird, und aufgeladen, was ein späterer Halt braucht – z. B. A Getreide → B Lebensmittelfabrik → Stadt C. Bestehende Fahrzeuge kann man im Fahrzeug-Fenster umstellen.</p>
 <h3>Neu in v2.1: Landpreise</h3><p>Wer neu baut, kauft das Land: je näher an der Stadtmitte und je größer die Stadt, desto teurer – weit draußen ist es gratis. Bäume fällen kostet 150 € pro Feld. Selbst gegründete Betriebe gehören dir, die Konkurrenz darf sie nicht nutzen.</p>
 <h3>Neu in v2.0: Bauen in einer Richtung</h3><p>Straßen und Gleise werden immer als gerade Linie gebaut – waagerecht, senkrecht oder 45° schräg. Am Handy: Startpunkt antippen → bestätigen → Ziel antippen → Vorschau mit Preis → Bauen. Danach geht es vom Ende aus direkt weiter.</p>
 <h3>Neu in v1.6</h3><p>Gleise schräg ziehen ergibt gerade 45°-Diagonalen. Unter 🛤️ Gleis gibt es Nebenbahn, Hauptbahn und Schnellfahrstrecke sowie Signal und Bahnhof; unter 🛣️ Straße die Straßenarten und die Haltestelle.</p>
