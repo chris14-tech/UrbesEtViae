@@ -313,7 +313,7 @@ function generate(n,seed,y0,slot){
   c.st=stageOf(c.pop)}
  const ic=Math.max(9,Math.min(110,Math.round(NN/2600)));const types=Object.keys(INDW),tw=types.reduce((s,t)=>s+INDW[t],0);
  for(let k=0;k<ic;k++){let t=types[k];if(k>=types.length){let a=R()*tw;for(const q of types){a-=INDW[q];if(a<=0){t=q;break}}}
-  for(let tr=0;tr<300;tr++){const x=ri(2,N-5),y=ri(2,N-5);if(!indFits(t,x,y,1))continue;if(cities.some(c=>Math.hypot(c.x-x,c.y-y)<cRad(c)+6))continue;addInd(t,x,y,indName(t,x,y));break}}
+  for(let tr=0;tr<900;tr++){const strict=tr<300,x=ri(2,N-5),y=ri(2,N-5);if(!indFits(t,x,y,strict?1:0))continue;if(cities.some(c=>Math.hypot(c.x-x,c.y-y)<cRad(c)+(strict?6:tr<600?3:1)))continue;addInd(t,x,y,indName(t,x,y));break}}
  cities.forEach(c=>{monthCity(c,true)});
  R=Math.random;
  initDerived();SEA=seasonOf(G.day);initPix();G.ai=aiNew();sigRebuild();rebuildTransit();
