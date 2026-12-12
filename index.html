@@ -46,7 +46,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#0f1720;bor
 <canvas id="mini"></canvas>
 <div id="toasts"></div>
 <div id="hint"></div>
-<div id="ver">v1.4</div>
+<div id="ver">v1.5</div>
 
 <style>
 #panel{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 54px);width:360px;max-height:calc(100% - 150px);background:var(--pan);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;z-index:4;box-shadow:0 10px 30px #0008}
@@ -361,7 +361,7 @@ function crash(a,b){for(const v of[a,b]){v.state='crash';v.wait=15;v.load=0}G.st
 function trainTiles(v){const r=[v.tile];for(let j=1;j<=v.wag;j++){const p=posAt(v,j*.62);r.push(idx(Math.min(N-1,Math.floor(p[0])),Math.min(N-1,Math.floor(p[1]))))}return r}
 function buildTocc(){TOCC=new Map();for(const v of G.vehs){if(VMB[v.m].net!='rail')continue;for(const t of trainTiles(v))if(!TOCC.has(t))TOCC.set(t,v)}}
 function arrive(v){v.prog=0;v.state='load';v.wait=1;const sid=v.route[v.oi];const s=objs[sid];if(!s)return;
- if(v.load>0&&s.acc[v.cargo]&&v.src!==sid)deliver(v,s);
+ const loc=(v.cargo=='pax'||v.cargo=='mail')&&!v.own&&objs[v.src]&&objs[v.src].c>=0&&objs[v.src].c==s.c;if(v.load>0&&s.acc[v.cargo]&&v.src!==sid&&!loc)deliver(v,s);
  const w=s.wait[v.cargo]||0;const take=Math.min(w,v.cap-v.load);
  if(take>=1){if(v.load<1){v.src=sid;v.lday=G.day}v.load+=take;s.wait[v.cargo]=w-take;v.wait+=.6;if(v.cargo=='pax'&&s.c>=0)cities[s.c].paxOut+=take}}
 function subName(e){return e.k=='c'?cities[e.id].name:(objs[e.id]?.name||'?')}
@@ -564,9 +564,9 @@ function aiTick(){const ai=G.ai;if(!ai||G.day<ai.next)return;ai.next=G.day+ri(16
  news(`🏁 Konkurrent ${ai.name} eröffnet eine Buslinie ${A.name} – ${B.name}.`)}
 function compVal(w){let v=0;for(const q of G.vehs)if(q.own!='city'&&(q.own=='ai')==(w=='ai'))v+=q.value*.5;return w=='ai'?G.ai.money+v:G.money-G.loan+v}
 /* ---------- Bürgermeister-Wünsche ---------- */
-const WISH={bus:['einen Bus-Anschluss','🚌'],rail:['einen Bahnhof','🚉'],food:['genug Lebensmittel','🍞'],port:['einen Hafen','🚢'],air:['einen Flughafen','✈️'],park:['einen Stadtpark','🌳']};
+const WISH={bus:['eine Busverbindung in eine andere Stadt','🚌'],rail:['einen Bahnhof','🚉'],food:['genug Lebensmittel','🍞'],port:['einen Hafen','🚢'],air:['einen Flughafen','✈️'],park:['einen Stadtpark','🌳']};
 function hasSt(c,t,pax){return G.st.some(id=>{const s=objs[id];return s&&s.own!='ai'&&s.c==c.id&&s.t==t&&(!pax||s.serve.pax)})}
-function wishDone(c){const w=c.wish.t;if(w=='bus')return hasSt(c,'road',true);if(w=='rail')return hasSt(c,'rail');if(w=='port')return hasSt(c,'port');if(w=='air')return hasSt(c,'air');if(w=='park')return c.auth.includes('park');if(w=='food')return c.need.food&&(c.last.food||0)>=c.need.food;return false}
+function wishDone(c){const w=c.wish.t;if(w=='bus')return G.vehs.some(v=>!v.own&&VMB[v.m].net=='road'&&v.cargo=='pax'&&v.route.some(id=>objs[id]&&objs[id].c==c.id)&&v.route.some(id=>objs[id]&&objs[id].c>=0&&objs[id].c!=c.id));if(w=='rail')return hasSt(c,'rail');if(w=='port')return hasSt(c,'port');if(w=='air')return hasSt(c,'air');if(w=='park')return c.auth.includes('park');if(w=='food')return c.need.food&&(c.last.food||0)>=c.need.food;return false}
 function nearWater(c){const r=Math.ceil(cRad(c))+2;for(let y=c.y-r;y<=c.y+r;y++)for(let x=c.x-r;x<=c.x+r;x++)if(inb(x,y)&&ter[idx(x,y)]==1)return true;return false}
 function wishTick(){for(const c of cities){if(c.wish){if(wishDone(c)){G.money+=c.wish.rew;c.boost+=90;G.stats.wish++;news(`💬 ${c.name}: Danke für ${WISH[c.wish.t][0]}! Belohnung ${eur(c.wish.rew)} und schnelleres Wachstum.`);c.wish=null}else if(G.day>c.wish.exp)c.wish=null;continue}
  if(c.pop<300||R()>.05)continue;const o=['bus'];if(c.pop>800)o.push('rail');if(stageOf(c.pop)>=1)o.push('food');if(c.pop>5000)o.push('air');if(c.pop>1500&&!c.auth.includes('park'))o.push('park');if(c.pop>600&&nearWater(c))o.push('port');
@@ -887,8 +887,8 @@ function renderLine(){openPanel('Neue Linie',()=>{const M=VMB[LS.m];const ms=ava
  if(M.wag)h+=`<h3>Wagen</h3><div class="step"><button data-a="lw" data-v="-1">−</button><b>${LS.wag}</b><button data-a="lw" data-v="1">+</button><span class="mut">je ${wagCap(LS.cargo)} → ${LS.wag*wagCap(LS.cargo)} gesamt</span></div>`;
  const sts=G.st.map(id=>[id,objs[id]]).filter(([,s])=>stNet(s)==M.net&&mine(s)).sort((a,b)=>{const sc=s=>(s.sup[LS.cargo]?2:0)+(s.acc[LS.cargo]?1:0);return sc(b[1])-sc(a[1])||a[1].name.localeCompare(b[1].name)});
  h+='<h3>Fahrplan (Reihenfolge antippen)</h3><div class="chips">'+(LS.stops.length?LS.stops.map((id,i)=>`<button data-a="lr" data-v="${i}">${i+1}. ${esc(objs[id]?.name||'?')} ✕</button>`).join(''):'<span class="mut">Noch keine Station gewählt.</span>')+'</div>';
- h+=`<div class="list">`+(sts.length?sts.map(([id,s])=>`<button data-a="la" data-v="${id}"><span>＋ ${esc(s.name)}</span><span>${s.sup[LS.cargo]?`<span class="tag">📤 ${CARGO[LS.cargo].e}</span>`:''}${s.acc[LS.cargo]?` <span class="tag">📥 ${CARGO[LS.cargo].e}</span>`:''}</span></button>`).join(''):`<p class="mut">Noch keine passenden Stationen. Baue sie mit dem Werkzeug ${M.net=='rail'?'🚉 Bahnhof':M.net=='water'?'🚢 Hafen':M.net=='air'?'✈️ Flughafen':'🚏 Haltestelle'}.</p>`)+'</div>';
- h+='<p class="mut">📤 = liefert diese Fracht · 📥 = nimmt sie an. Eine gute Linie hat beides.</p>';if(M.net=='rail')h+='<p class="bad">🚦 Mehr als ein Zug auf einer Strecke? Baue zwei Gleise (eins pro Richtung) mit Signalen und setze den Bahnhof auf beide Gleise – sonst droht ein Zugunglück.</p>';
+ h+=`<div class="list">`+(sts.length?sts.map(([id,s])=>`<button data-a="la" data-v="${id}"><span>＋ ${esc(s.name)}${s.c>=0?` <span class="mut">· ${esc(cities[s.c].name)}</span>`:''}</span><span>${s.sup[LS.cargo]?`<span class="tag">📤 ${CARGO[LS.cargo].e}</span>`:''}${s.acc[LS.cargo]?` <span class="tag">📥 ${CARGO[LS.cargo].e}</span>`:''}</span></button>`).join(''):`<p class="mut">Noch keine passenden Stationen. Baue sie mit dem Werkzeug ${M.net=='rail'?'🚉 Bahnhof':M.net=='water'?'🚢 Hafen':M.net=='air'?'✈️ Flughafen':'🚏 Haltestelle'}.</p>`)+'</div>';
+ h+='<p class="mut">📤 = liefert diese Fracht · 📥 = nimmt sie an. Eine gute Linie hat beides.</p>';if(LS.cargo=='pax'||LS.cargo=='mail')h+='<p class="mut">🏙️ Personen und Post nur von Stadt zu Stadt – innerhalb der Stadt fährt der Nahverkehr der Stadt.</p>';if(M.net=='rail')h+='<p class="bad">🚦 Mehr als ein Zug auf einer Strecke? Baue zwei Gleise (eins pro Richtung) mit Signalen und setze den Bahnhof auf beide Gleise – sonst droht ein Zugunglück.</p>';
  const price=(M.price+(M.wag?LS.wag*WAGP:0))*LS.n;
  h+=`<h3>Anzahl</h3><div class="step"><button data-a="ln" data-v="-1">−</button><b>${LS.n}</b><button data-a="ln" data-v="1">+</button></div><div class="acts"><button class="pri" data-a="lbuy" ${LS.stops.length<2?'disabled':''}>Kaufen · ${eur(price)}</button></div>`;return h})}
 ACT.lm=id=>{const old=VMB[LS.m].net;LS.m=id;if(VMB[id].net!=old)LS.stops=[];fixCargo();renderLine()};
@@ -898,6 +898,7 @@ ACT.ln=d=>{LS.n=Math.max(1,Math.min(10,LS.n+ +d));renderLine()};
 ACT.la=id=>{id=+id;if(LS.stops[LS.stops.length-1]!==id)LS.stops.push(id);renderLine()};
 ACT.lr=i=>{LS.stops.splice(+i,1);renderLine()};
 ACT.lbuy=()=>{const M=VMB[LS.m];const s=LS.stops;if(s.length<2)return;
+ if((LS.cargo=='pax'||LS.cargo=='mail')&&new Set(s.map(id=>objs[id].c).filter(c=>c>=0)).size<2){toast('Personen- und Postlinien müssen mindestens zwei verschiedene Städte verbinden. Den Nahverkehr innerhalb der Stadt betreibt die Stadt selbst.');return}
  for(let i=0;i<s.length;i++){const a=objs[s[i]],b=objs[s[(i+1)%s.length]];if(a===b||M.net=='air')continue;if(!astar(idx(a.x,a.y),stTiles(b),M.net)){toast(`Keine ${M.net=='rail'?'Gleis':M.net=='water'?'Wasser':'Straßen'}verbindung zwischen ${a.name} und ${b.name}.`);return}}
  const price=(M.price+(M.wag?LS.wag*WAGP:0))*LS.n;if(!spend(price,'veh'))return;
  let last;for(let i=0;i<LS.n;i++)last=newVeh(LS.m,LS.cargo,LS.wag,s,i*3);recomputeServe();toast(`${LS.n}× ${M.n} gekauft – Linie läuft!`);showVeh(last.id)};
@@ -935,6 +936,7 @@ ACT.mquit=()=>{save(G.slot,true);G=null;closePanel();showStart()};
 function showHelp(){openPanel("So geht's",()=>`<p><b>Ziel:</b> Lass die Städte groß werden und verdiene Geld mit Transport.</p>
 <h3>Städte</h3><p>Städte wachsen von selbst. Ab <b>500</b> Einwohnern brauchen sie 🍞 Lebensmittel, ab <b>2.000</b> zusätzlich 🧱 Baustoffe, ab <b>6.000</b> 📦 Waren. Fehlen die Lieferungen, wächst die Stadt kaum noch. Behörden entstehen automatisch; du kannst sie früher bauen. Wohnzonen zeigen der Stadt, wo sie bauen soll.</p>
 <h3>Lieferketten</h3><p>🌾 Bauernhof → 🥫 Lebensmittelfabrik → Stadt<br>🌲 Forstbetrieb → 🪚 Sägewerk → Stadt<br>⛏️ Erz + ⚫ Kohle → 🏭 Stahlwerk → ⚙️ Fabrik → Stadt<br>⚫ Kohle → ⚡ Kraftwerk</p>
+<h3>Wer macht was?</h3><p>🏛️ <b>Die Stadt</b> baut und betreibt ihren Nahverkehr selbst (Straßenbahn, U-Bahn) – darauf hast du keinen Einfluss. 🚆 <b>Du</b> kümmerst dich um alles zwischen den Städten: Personen und Post fahren bei dir nur von Stadt zu Stadt, Güter von Industrie zu Industrie oder in die Stadt.</p>
 <h3>Neu in v1.4</h3><p>🚋 Ab 3.000 Einwohnern baut jede Stadt selbst eine Straßenbahn (Schienen in der Straße, bis zu 3 Linien), ab 10.000 eine 🚇 U-Bahn mit blauen U-Schildern. Die Stadt bezahlt und betreibt alles selbst; das bringt Fahrgäste und schnelleres Wachstum.</p>
 <h3>Neu in v1.3: Signale</h3><p>🚦 Tippe mit dem Signal-Werkzeug auf ein gerades Gleis: Der Pfeil zeigt, in welche Richtung Züge fahren dürfen. Nochmal tippen dreht ihn um 180°. Zeigen zwei Signale auf derselben Strecke in verschiedene Richtungen, werden Pfeil und Licht <b>rot</b>. Das Licht am Mast ist grün, wenn die Strecke frei ist, und rot, wenn ein Zug darauf fährt. Für Verkehr in beide Richtungen: zwei Gleise nebeneinander, eins pro Richtung, und den Bahnhof auf beide Gleise setzen. Fahren zwei Züge frontal aufeinander, gibt es ein Zugunglück.</p><p>Außerdem neu: ✈️ Flughäfen · 🏢 Gewerbe- und 🏭 Industriezonen mit Pendlern · 💬 Bürgermeister-Wünsche · 🏁 Konkurrenz Mercator · ⏳ Fahrzeugalter mit Pannen, Wartung und Erneuerung (auch für alle auf einmal) · 🏆 Erfolge.</p>
 <h3>Neu in v1.2</h3><p>🛣️ Straßenarten (Feldweg, Straße, Allee, Hauptstraße mit Ampeln) · ⛰️ Berge mit Tunneln · 🚢 Häfen mit Fähren und Frachtschiffen · 📋 Aufträge mit doppelter Bezahlung · 🌗 Tag und Nacht · 🍂 Jahreszeiten · ⛪ Kirchen und Stadtparks. Gleise verbinden sich nur noch dort, wo du sie gezogen hast.</p>
