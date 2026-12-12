@@ -48,7 +48,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#0f1720;bor
 <div id="toasts"></div>
 <div id="hint"></div>
 <div id="bbar" hidden><span id="btxt"></span><button id="bok" class="pri"></button><button id="bx" aria-label="Abbrechen">✕</button></div>
-<div id="ver">v2.4</div>
+<div id="ver">v2.4.1</div>
 
 <style>
 #panel{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 54px);width:360px;max-height:calc(100% - 150px);background:var(--pan);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;z-index:4;box-shadow:0 10px 30px #0008}
@@ -356,9 +356,10 @@ function astar(s,t,net){const NN=N*N;if(!AG||AG.length!=NN){AG=new Float32Array(
    if(AS[m]!=stamp||g<AG[m]){AS[m]=stamp;AG[m]=g;AC[m]=n;push(m,g+Math.abs(a-tx)+Math.abs(b-ty))}}}
  return null}
 
+function stPath(a,b,net){const arr=(net=='rail'||net=='erail')?rail:net=='water'?wat:road;const tb=stTiles(b);let best=null;for(const t of stTiles(a)){if(!arr[t])continue;const p=astar(t,tb,net);if(p&&(!best||p.length<best.length))best=p}return best}
 /* ---------- Fahrzeuge ---------- */
 function vehName(m){const M=VMB[m];return M.sh+' '+(G.nv)}
-function newVeh(m,cargo,wag,route,delay,own){const M=VMB[m];const s=objs[route[0]];const tile=idx(s.x,s.y);
+function newVeh(m,cargo,wag,route,delay,own){const M=VMB[m];const s=objs[route[0]];let tile=idx(s.x,s.y);if(M.net!='air'&&route.length>1&&objs[route[1]]&&objs[route[1]]!==s){const p=stPath(s,objs[route[1]],vnet(M));if(p)tile=p[0]}
  const v={id:G.nv,name:vehName(m),m,cargo,wag:M.wag?wag:0,cap:M.wag?wag*wagCap(cargo):M.cap,route:route.slice(),oi:0,tile,hist:[tile],path:[tile],pi:0,prog:0,state:'load',wait:.3+delay,load:0,src:-1,lday:0,profY:0,profL:0,value:M.price+(M.wag?wag*WAGP:0),dx:1,dy:0,built:G.day,serv:G.day};if(own){v.own=own;if(own=='ai')v.name='Mercator '+v.name}
  G.nv++;G.vehs.push(v);return v}
 function line8(a,b){const r=[];let x=a%N,y=(a/N)|0;const bx=b%N,by=(b/N)|0;const dx=Math.abs(bx-x),dy=-Math.abs(by-y),sx=x<bx?1:-1,sy=y<by?1:-1;let e=dx+dy;for(let g=0;g<4*N;g++){r.push(idx(x,y));if(x==bx&&y==by)break;const e2=2*e;if(e2>=dy){e+=dy;x+=sx}if(e2<=dx){e+=dx;y+=sy}}return r}
@@ -413,7 +414,7 @@ function posAt(v,d){const L=v.hist.length;const mv=v.state=='move'&&v.path[v.pi+
 /* ---------- Simulation ---------- */
 const SPD=[0,.8,2.2,6];
 function news(t){if(G){G.news.unshift({d:G.day,t});if(G.news.length>40)G.news.pop()}toast(t)}
-function toast(t){const el=document.createElement('div');el.className='toast';el.textContent=t;const box=$('#toasts');box.prepend(el);while(box.children.length>3)box.lastChild.remove();setTimeout(()=>el.remove(),4200)}
+function toast(t){const box0=$('#toasts');if(box0.firstChild&&box0.firstChild.textContent==t){box0.firstChild.remove()}const el=document.createElement('div');el.className='toast';el.textContent=t;const box=$('#toasts');box.prepend(el);while(box.children.length>3)box.lastChild.remove();setTimeout(()=>el.remove(),4200)}
 function sim(dd){let rem=dd;while(rem>0){const st=Math.min(.2,rem);rem-=st;const before=Math.floor(G.day);G.day+=st;buildTocc();for(const v of G.vehs.slice())vStep(v,st);if(Math.floor(G.day)!=before)dayTick()}}
 function dayTick(){const d=Math.floor(G.day);
  for(const v of G.vehs){if(v.state!='move'||v.brk>0)continue;if(R()<(1-rel(v))*.03){v.brk=1.5}}
@@ -1006,7 +1007,9 @@ function updReach(){const M=VMB[LS.m];const last=LS.stops[LS.stops.length-1];LS.
 ACT.lr=i=>{LS.stops.splice(+i,1);renderLine()};
 ACT.lbuy=()=>{const M=VMB[LS.m];const s=LS.stops;if(s.length<2)return;
  if((LS.cargo=='pax'||LS.cargo=='mail')&&new Set(s.map(id=>objs[id].c).filter(c=>c>=0)).size<2){toast('Personen- und Postlinien müssen mindestens zwei verschiedene Städte verbinden. Den Nahverkehr innerhalb der Stadt betreibt die Stadt selbst.');return}
- for(let i=0;i<s.length;i++){const a=objs[s[i]],b=objs[s[(i+1)%s.length]];if(a===b||M.net=='air')continue;if(!astar(idx(a.x,a.y),stTiles(b),vnet(M))){toast(`Keine ${M.net=='rail'?'Gleis':M.net=='water'?'Wasser':'Straßen'}verbindung zwischen ${a.name} und ${b.name}.`);return}}
+ for(let i=0;i<s.length;i++){const a=objs[s[i]],b=objs[s[(i+1)%s.length]];if(a===b||M.net=='air')continue;if(!stPath(a,b,vnet(M))){const back=!!stPath(b,a,vnet(M));const nm=M.net=='rail'?'Gleis':M.net=='water'?'Wasser':'Straßen';
+  let why='';if(M.elec&&stPath(a,b,M.net))why=' Grund: Auf der Strecke fehlt Oberleitung (🛤️ Gleis → ⚡ Oberleitung).';else if(back&&M.net=='rail')why=' Der Weg in die Gegenrichtung geht – ein Signal zeigt in die falsche Richtung. Tippe es mit 🚦 an, um es zu drehen.';
+  toast(`Keine ${nm}verbindung von ${a.name} nach ${b.name}.${why||' Nutze „🗺️ Verbindung auf der Karte zeigen“, um die Lücke zu finden.'}`);return}}
  const price=(M.price+(M.wag?LS.wag*WAGP:0))*LS.n;if(!spend(price,'veh'))return;
  let last;for(let i=0;i<LS.n;i++)last=newVeh(LS.m,LS.cargo,LS.wag,s,i*3);recomputeServe();toast(`${LS.n}× ${M.n} gekauft – Linie läuft!`);showVeh(last.id)};
 
