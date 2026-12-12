@@ -49,7 +49,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#0f1720;bor
 <div id="toasts"></div>
 <div id="hint"></div>
 <div id="bbar" hidden><span id="btxt"></span><button id="bok" class="pri"></button><button id="bx" aria-label="Abbrechen">✕</button></div>
-<div id="ver">v2.2</div>
+<div id="ver">v2.3</div>
 
 <style>
 #panel{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 54px);width:360px;max-height:calc(100% - 150px);background:var(--pan);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;z-index:4;box-shadow:0 10px 30px #0008}
@@ -958,24 +958,33 @@ ACT.clone=id=>{const v=G.vehs.find(q=>q.id==+id);if(!v||!spend(v.value,'veh'))re
 let LS=null;
 function availM(){const y=year();return VM.filter(m=>m.from<=y&&!m.hidden)}
 function openLine(pre){const ms=availM();const net=pre?.net||'road';const m=ms.filter(q=>q.net==net).slice(-1)[0]||ms[0];
- LS={m:pre?.m||(net=='road'?'bus1':net=='water'?'ferry':net=='air'?'prop':m.id),cargo:'pax',wag:3,stops:pre?.stops||[],n:1};if(!availM().some(q=>q.id==LS.m))LS.m=m.id;fixCargo();renderLine()}
-function fixCargo(){const M=VMB[LS.m];const cs=M.cargo||ALLC;if(!cs.includes(LS.cargo))LS.cargo=cs[0]}
-function renderLine(){openPanel('Neue Linie',()=>{const M=VMB[LS.m];const ms=availM();
+ LS={m:pre?.m||(net=='road'?'bus1':net=='water'?'ferry':net=='air'?'prop':m.id),cargo:'',wag:3,stops:pre?.stops||[],n:1};if(!availM().some(q=>q.id==LS.m))LS.m=m.id;fixCargo();renderLine()}
+const canAuto=M=>(M.cargo||ALLC).some(c=>FREIGHT.includes(c));
+const defCargo=M=>canAuto(M)?'auto':(M.cargo||ALLC)[0];
+function fixCargo(force){const M=VMB[LS.m];const cs=M.cargo||ALLC;if(force||!(cs.includes(LS.cargo)||(LS.cargo=='auto'&&canAuto(M))))LS.cargo=defCargo(M)}
+function reachSet(sid,net){const s=objs[sid];if(!s)return null;if(net=='air')return null;const NN=N*N,vis=new Uint8Array(NN),q=[];for(const t of stTiles(s)){vis[t]=1;q.push(t)}
+ const ok=t=>net=='rail'?rail[t]:net=='water'?ter[t]==1:road[t];
+ while(q.length){const n=q.pop();const x=n%N,y=(n/N)|0;for(let k=0;k<4;k++){const d=DB[k],a=x+d[0],b=y+d[1];if(!inb(a,b))continue;const m=b*N+a;if(vis[m]||!ok(m))continue;
+  if(net=='rail'&&(!((rail[n]&d[2])&&(rail[m]&d[3]))||(SIG[n]>=0&&SIG[n]!=k)||(SIG[m]>=0&&SIG[m]==(k^1))))continue;
+  if(net=='road'&&!((roadc[n]&d[2])&&(roadc[m]&d[3])))continue;vis[m]=1;q.push(m)}}
+ const r=new Set();for(const id of G.st){const o=objs[id];if(o&&id!==sid&&stTiles(o).some(t=>vis[t]))r.add(id)}return r}
+function renderLine(){updReach();openPanel('Neue Linie',()=>{const M=VMB[LS.m];const ms=availM();
  let h='<h3>Fahrzeug</h3><div class="chips">'+ms.map(m=>`<button class="${m.id==LS.m?'on':''}" data-a="lm" data-v="${m.id}">${m.net=='rail'?'🚆':m.net=='water'?'🚢':m.net=='air'?'✈️':m.cargo.includes('pax')?'🚌':m.cargo.includes('mail')?'📮':'🚚'} ${m.n}</button>`).join('')+'</div>';
  h+=`<p class="mut">${M.wag?'Lok':'Kapazität '+M.cap} · ${M.spd} Felder/Tag · Betrieb ${eur(M.run)}/Jahr</p>`;
  h+='<h3>Fracht</h3><div class="chips">'+((M.cargo||ALLC).some(c=>FREIGHT.includes(c))?['auto']:[]).concat(M.cargo||ALLC).map(c=>`<button class="${c==LS.cargo?'on':''}" data-a="lc" data-v="${c}">${CARGO[c].e} ${CARGO[c].n}</button>`).join('')+'</div>';
  if(M.wag)h+=`<h3>Wagen</h3><div class="step"><button data-a="lw" data-v="-1">−</button><b>${LS.wag}</b><button data-a="lw" data-v="1">+</button><span class="mut">je ${wagCap(LS.cargo)} → ${LS.wag*wagCap(LS.cargo)} gesamt</span></div>`;
- const sts=G.st.map(id=>[id,objs[id]]).filter(([,s])=>stNet(s)==M.net&&mine(s)).sort((a,b)=>{const sc=s=>LS.cargo=='auto'?frC(s.sup).length*2+frC(s.acc).length:(s.sup[LS.cargo]?2:0)+(s.acc[LS.cargo]?1:0);return sc(b[1])-sc(a[1])||a[1].name.localeCompare(b[1].name)});
- h+='<h3>Fahrplan (Reihenfolge antippen)</h3><div class="chips">'+(LS.stops.length?LS.stops.map((id,i)=>`<button data-a="lr" data-v="${i}">${i+1}. ${esc(objs[id]?.name||'?')} ✕</button>`).join(''):'<span class="mut">Noch keine Station gewählt.</span>')+'</div>';
- h+=`<div class="list">`+(sts.length?sts.map(([id,s])=>`<button data-a="la" data-v="${id}"><span>＋ ${esc(s.name)}${s.c>=0?` <span class="mut">· ${esc(cities[s.c].name)}</span>`:''}</span><span>${LS.cargo=='auto'?(frC(s.sup).length?`<span class="tag">📤 ${frC(s.sup).map(c=>CARGO[c].e).join('')}</span>`:'')+(frC(s.acc).length?` <span class="tag">📥 ${frC(s.acc).map(c=>CARGO[c].e).join('')}</span>`:''):(s.sup[LS.cargo]?`<span class="tag">📤 ${CARGO[LS.cargo].e}</span>`:'')+(s.acc[LS.cargo]?` <span class="tag">📥 ${CARGO[LS.cargo].e}</span>`:'')}</span></button>`).join(''):`<p class="mut">Noch keine passenden Stationen. Baue sie mit dem Werkzeug ${M.net=='rail'?'🚉 Bahnhof':M.net=='water'?'🚢 Hafen':M.net=='air'?'✈️ Flughafen':'🚏 Haltestelle'}.</p>`)+'</div>';
+ const sts=G.st.map(id=>[id,objs[id]]).filter(([id,s])=>stNet(s)==M.net&&mine(s)&&(!LS.reach||LS.reach.has(id))).sort((a,b)=>{const sc=s=>LS.cargo=='auto'?frC(s.sup).length*2+frC(s.acc).length:(s.sup[LS.cargo]?2:0)+(s.acc[LS.cargo]?1:0);return sc(b[1])-sc(a[1])||a[1].name.localeCompare(b[1].name)});
+ h+='<h3>Fahrplan (Reihenfolge antippen)</h3>'+(LS.reach?'<p class="mut">Angezeigt werden nur Stationen, die mit dem letzten Halt verbunden sind.</p>':'')+'<div class="chips">'+(LS.stops.length?LS.stops.map((id,i)=>`<button data-a="lr" data-v="${i}">${i+1}. ${esc(objs[id]?.name||'?')} ✕</button>`).join(''):'<span class="mut">Noch keine Station gewählt.</span>')+'</div>';
+ h+=`<div class="list">`+(sts.length?sts.map(([id,s])=>`<button data-a="la" data-v="${id}"><span>＋ ${esc(s.name)}${s.c>=0?` <span class="mut">· ${esc(cities[s.c].name)}</span>`:''}</span><span>${LS.cargo=='auto'?(frC(s.sup).length?`<span class="tag">📤 ${frC(s.sup).map(c=>CARGO[c].e).join('')}</span>`:'')+(frC(s.acc).length?` <span class="tag">📥 ${frC(s.acc).map(c=>CARGO[c].e).join('')}</span>`:''):(s.sup[LS.cargo]?`<span class="tag">📤 ${CARGO[LS.cargo].e}</span>`:'')+(s.acc[LS.cargo]?` <span class="tag">📥 ${CARGO[LS.cargo].e}</span>`:'')}</span></button>`).join(''):(LS.reach?`<p class="bad">Keine weitere Station ist mit ${esc(objs[LS.stops[LS.stops.length-1]]?.name||'')} verbunden. Baue erst eine Strecke.</p>`:'')+`<p class="mut">${LS.reach?'Tipp:':''} Noch keine passenden Stationen. Baue sie mit dem Werkzeug ${M.net=='rail'?'🚉 Bahnhof':M.net=='water'?'🚢 Hafen':M.net=='air'?'✈️ Flughafen':'🚏 Haltestelle'}.</p>`)+'</div>';
  h+='<p class="mut">📤 = liefert diese Fracht · 📥 = nimmt sie an. Eine gute Linie hat beides.</p>';if(LS.cargo=='auto')h+='<p class="ok">🔄 Automatisch: An jedem Halt wird abgeladen, was dort angenommen wird, und aufgeladen, was ein späterer Halt annimmt. Beispiel: A Getreide holen → B abladen, Lebensmittel holen → C abladen.</p>';if(LS.cargo=='pax'||LS.cargo=='mail')h+='<p class="mut">🏙️ Personen und Post nur von Stadt zu Stadt – innerhalb der Stadt fährt der Nahverkehr der Stadt.</p>';if(M.net=='rail')h+='<p class="bad">🚦 Mehr als ein Zug auf einer Strecke? Baue zwei Gleise (eins pro Richtung) mit Signalen und setze den Bahnhof auf beide Gleise – sonst droht ein Zugunglück.</p>';
  const price=(M.price+(M.wag?LS.wag*WAGP:0))*LS.n;
  h+=`<h3>Anzahl</h3><div class="step"><button data-a="ln" data-v="-1">−</button><b>${LS.n}</b><button data-a="ln" data-v="1">+</button></div><div class="acts"><button class="pri" data-a="lbuy" ${LS.stops.length<2?'disabled':''}>Kaufen · ${eur(price)}</button></div>`;return h})}
-ACT.lm=id=>{const old=VMB[LS.m].net;LS.m=id;if(VMB[id].net!=old)LS.stops=[];fixCargo();renderLine()};
+ACT.lm=id=>{const old=VMB[LS.m].net;LS.m=id;if(VMB[id].net!=old)LS.stops=[];fixCargo(true);renderLine()};
 ACT.lc=c=>{LS.cargo=c;renderLine()};
 ACT.lw=d=>{LS.wag=Math.max(1,Math.min(10,LS.wag+ +d));renderLine()};
 ACT.ln=d=>{LS.n=Math.max(1,Math.min(10,LS.n+ +d));renderLine()};
 ACT.la=id=>{id=+id;if(LS.stops[LS.stops.length-1]!==id)LS.stops.push(id);renderLine()};
+function updReach(){const M=VMB[LS.m];const last=LS.stops[LS.stops.length-1];LS.reach=last!==undefined?reachSet(last,M.net):null}
 ACT.lr=i=>{LS.stops.splice(+i,1);renderLine()};
 ACT.lbuy=()=>{const M=VMB[LS.m];const s=LS.stops;if(s.length<2)return;
  if((LS.cargo=='pax'||LS.cargo=='mail')&&new Set(s.map(id=>objs[id].c).filter(c=>c>=0)).size<2){toast('Personen- und Postlinien müssen mindestens zwei verschiedene Städte verbinden. Den Nahverkehr innerhalb der Stadt betreibt die Stadt selbst.');return}
