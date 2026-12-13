@@ -43,12 +43,12 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#0f1720;bor
 @media(max-width:700px){#mini{width:140px;height:70px}#hint{font-size:12px}}
 </style>
 <canvas id="c"></canvas>
-<div id="top"><div class="stat" id="money">–</div><div class="stat" id="date">–</div><div id="spd"><button data-s="0" aria-label="Pause">⏸</button><button data-s="1" aria-label="Normal">▶</button><button data-s="2" aria-label="Schnell">▶▶</button><button data-s="3" aria-label="Sehr schnell">▶▶▶</button></div><button id="miniBtn" aria-label="Minikarte">🗺️</button><button id="menuBtn" aria-label="Menü">☰</button></div>
+<div id="top"><div id="md"><div class="stat" id="money">–</div><div class="stat" id="date">–</div></div><div id="spdM"><button id="ppBtn" aria-label="Pause/Weiter">❚❚</button><button id="cycBtn" aria-label="Tempo">1×</button></div><div id="spd"><button data-s="0" aria-label="Pause">⏸</button><button data-s="1" aria-label="Normal">▶</button><button data-s="2" aria-label="Schnell">▶▶</button><button data-s="3" aria-label="Sehr schnell">▶▶▶</button></div><button id="miniBtn" aria-label="Minikarte">🗺️</button><button id="menuBtn" aria-label="Menü">☰</button></div>
 <canvas id="mini"></canvas>
 <div id="toasts"></div>
 <div id="hint"></div>
 <div id="bbar" hidden><span id="btxt"></span><button id="bok" class="pri"></button><button id="bx" aria-label="Abbrechen">✕</button></div>
-<div id="ver">v2.8</div>
+<div id="ver">v2.9</div>
 
 <style>
 #panel{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 54px);width:360px;max-height:calc(100% - 150px);background:var(--pan);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;z-index:4;box-shadow:0 10px 30px #0008}
@@ -159,6 +159,18 @@ details.tips p{font-size:13px;margin:6px 0}
 .slot div{flex:1;font-size:14px}
 #go{width:100%;min-height:52px;font-size:18px}
 label.l{display:block;font-size:13px;color:var(--mut);margin:4px 0 6px}
+
+#md{display:flex;gap:6px}#spdM{display:none}
+@media(max-width:700px){
+ #top{gap:6px;padding-left:6px;padding-right:6px}
+ #md{flex-direction:column;gap:0;background:var(--pan);border-radius:12px;padding:4px 10px;min-width:0}
+ #md .stat{background:none;padding:0;border-radius:0}#money{font-size:15px}#date{font-size:11px;font-weight:600;color:var(--mut)}
+ #spd{display:none}#spdM{display:flex;gap:4px;margin-left:auto}
+ #spdM button{min-height:44px;min-width:48px;font-size:16px;font-weight:800;padding:4px 8px}
+ #cycBtn{min-width:56px!important}
+ #top>button{min-height:44px;min-width:44px;font-size:17px}
+}
+
 </style>
 <div id="start"><div class="card">
 <h1>Urbes et Viae</h1>
@@ -358,7 +370,7 @@ function refreshZones(){for(const c of cities){c.zl=[];const r=cRad(c)*1.8+3;for
 
 /* ---------- Industrien ---------- */
 const LVF=[1,1,1.4,1.9,2.5,3.2],LVX=[0,0,6,18,40,80],ROM=['','I','II','III','IV','V'];
-const ilv=o=>o.lv||1;const ibase=o=>IND[o.t].prod||60;const stars=l=>'★'.repeat(l)+'☆'.repeat(5-l);
+const ilv=o=>o.lv||1;const ibase=o=>IND[o.t].prod||60;const stars=l=>'★'.repeat(l)+'☆'.repeat(5-l);const lvi=o=>IND[o.t].e.repeat(ilv(o));const lvHtml=o=>`<span style="letter-spacing:1px">${IND[o.t].e.repeat(ilv(o))}</span><span style="opacity:.22;letter-spacing:1px">${IND[o.t].e.repeat(5-ilv(o))}</span>`;
 const ival=o=>Math.round(IND[o.t].cost*.7*LVF[ilv(o)]/1000)*1000;
 function addInd(t,x,y,name){const I=IND[t];const id=addObj({k:'i',t,x,y,w:I.w,h:I.h,name,lv:1,xp:0,vr:1,ih:[],prod:I.prod||0,pend:0,mProd:0,mTrans:0,lastProd:0,lastTrans:0});
  for(let j=0;j<I.h;j++)for(let i=0;i<I.w;i++){const k=idx(x+i,y+j);occ[k]=id;ter[k]=I.ter!==undefined?I.ter:0;setPix(k)}G.inds.push(id);return id}
@@ -530,15 +542,18 @@ function indMonth(o,I){if(!o.lv){o.lv=1;o.xp=0;o.vr=1;o.ih=[];if(I.prod)o.prod=I
  if(o.own&&o.mTrans>0){const inc=Math.round(o.mTrans*3*o.lv);o.inc=inc;if(o.own=='me'){G.money+=inc;G.fin.inc+=inc}else if(o.own=='ai'&&G.ai)G.ai.money+=inc}else o.inc=0}
 const IDLE_WARN=30,IDLE_CLOSE=36;
 function spawnInd(t){for(let tr=0;tr<900;tr++){const strict=tr<300,x=ri(2,N-5),y=ri(2,N-5);if(!indFits(t,x,y,strict?1:0))continue;if(cities.some(c=>Math.hypot(c.x-x,c.y-y)<cRad(c)+(strict?6:tr<600?3:1)))continue;return addInd(t,x,y,indName(t,x,y))}return -1}
-function closeTick(){let closed=false;for(const id of G.inds.slice()){const o=objs[id];if(!o)continue;
+function planSpot(t){const I=IND[t];for(let tr=0;tr<900;tr++){const strict=tr<300,x=ri(2,N-5),y=ri(2,N-5);if(!indFits(t,x,y,strict?1:0))continue;if(cities.some(c=>Math.hypot(c.x-x,c.y-y)<cRad(c)+(strict?6:tr<600?3:1)))continue;if((G.plans||[]).some(p=>x<p.x+IND[p.t].w+1&&p.x<x+I.w+1&&y<p.y+IND[p.t].h+1&&p.y<y+I.h+1))continue;return[x,y]}return null}
+function planInd(t){const sp=planSpot(t);if(!sp)return null;G.plans=G.plans||[];const pl={t,x:sp[0],y:sp[1],open:Math.floor(G.day)+150+ri(0,60),name:indName(t,sp[0],sp[1])};G.plans.push(pl);return pl}
+const inPlan=(x,y)=>(G.plans||[]).find(p=>x>=p.x&&x<p.x+IND[p.t].w&&y>=p.y&&y<p.y+IND[p.t].h);
+function planTick(){for(const p of (G.plans||[]).slice()){if(G.day<p.open)continue;G.plans.splice(G.plans.indexOf(p),1);let id=-1;if(indFits(p.t,p.x,p.y,0))id=addInd(p.t,p.x,p.y,p.name);else id=spawnInd(p.t);if(id>=0){G.st.forEach(s=>stCover(objs[s]));recomputeServe();news(`🏭 ${objs[id].name} hat eröffnet ${IND[p.t].e}!`);floats.push({x:objs[id].x+1,y:objs[id].y+1,t:'Neu!',life:2.5})}}}
+function closeTick(){planTick();let closed=false;for(const id of G.inds.slice()){const o=objs[id];if(!o)continue;
   if(ilv(o)>1||o.mTrans>0||(o.recv||0)>0){o.idle=0;continue}o.idle=(o.idle||0)+1;
   if(o.idle==IDLE_WARN)news(`⚠️ ${o.name} droht die Schließung – seit ${IDLE_WARN} Monaten wird nichts abgeholt${o.own=='me'?'. Dein Betrieb!':'.'}`),o.own=='me'&&toast(`⚠️ Dein Betrieb ${o.name} droht zu schließen – liefere ab!`);
   if(closed||o.idle<IDLE_CLOSE||R()>.35)continue;
   if(G.vehs.some(v=>v.state=='move'&&v.route.some(r=>objs[r]&&objs[r].inds&&objs[r].inds.includes(id))))continue;
   const t=o.t,nm=o.name,own=o.own;bullTile(o.x,o.y);G.auc=(G.auc||[]).filter(a=>a.id!=id);closed=true;
-  const nid=spawnInd(t);recomputeServe();
-  news(`🏚️ ${nm} hat geschlossen – jahrelang nichts abgeholt.${nid>=0?` Dafür eröffnet ${objs[nid].name} ${IND[t].e}.`:''}`);if(own=='me')toast(`🏚️ Dein Betrieb ${nm} hat geschlossen.`);
-  if(nid>=0)floats.push({x:objs[nid].x+1,y:objs[nid].y+1,t:'Neu!',life:2})}
+  recomputeServe();const pl=planInd(t);
+  news(`🏚️ ${nm} hat geschlossen – jahrelang nichts abgeholt.${pl?` Neu geplant: ${pl.name} ${IND[t].e}, eröffnet ca. ${dateStr(pl.open)}.`:''}`);if(own=='me')toast(`🏚️ Dein Betrieb ${nm} hat geschlossen.`);if(pl)toast(`🚧 Neuer ${IND[t].n} geplant bei ${pl.name.replace(' '+IND[t].n,'')} – eröffnet ${dateStr(pl.open)}. Übersicht → Betriebe.`)}
  for(const id of G.inds){const o=objs[id];if(o)o.recv=0}}
 function aucTick(){G.auc=G.auc||[];const d=G.day;
  for(const a of G.auc.slice()){const o=objs[a.id];if(!o||o.own){G.auc.splice(G.auc.indexOf(a),1);continue}if(d<a.end)continue;G.auc.splice(G.auc.indexOf(a),1);
@@ -568,7 +583,7 @@ function yearTick(){for(const v of G.vehs){v.profL=v.profY;v.profY=0}G.finL=G.fi
 
 /* ---------- Bauen ---------- */
 function spend(a,cat){if(G.money<a){toast(`Zu wenig Geld (${eur(a)} nötig). Nimm unter Übersicht → Finanzen einen Kredit auf.`);return false}G.money-=a;G.fin[cat]+=a;return true}
-function buildCheck(tl,x,y){if(!inb(x,y))return{ok:false,cost:0};const i=idx(x,y);
+function buildCheck(tl,x,y){if(!inb(x,y))return{ok:false,cost:0};const i=idx(x,y);if(tl!='bull'&&tl!='signal'&&tl!='elec'&&tl!='unelec'&&inPlan(x,y))return{ok:false,cost:0,why:'Hier entsteht bald ein Betrieb'};
  if(tl=='road'||tl=='rail'){const arr=tl=='road'?road:rail,oth=tl=='road'?rail:road;if(tl=='rail'&&arr[i]&&rtype(i)==selRail)return{ok:true,cost:0};if(tl=='road'&&arr[i]==selRoad)return{ok:true,cost:0};if(occ[i]>=0&&!arr[i])return{ok:false,cost:0};
   let c=tl=='road'?RT[selRoad].c:RLT[selRail].c;if(ter[i]==1)c*=6;if(ter[i]==5)c*=8;if(arr[i])return{ok:true,cost:c};if(oth[i])return{ok:true,cost:c+200};const l=ter[i]==1||ter[i]==5?0:landCost(x,y),t=treeCost(i);return{ok:true,cost:c+l+t,land:l,tree:t}}
  if(tl=='zone')return{ok:ter[i]!=1,cost:0};
@@ -743,7 +758,7 @@ function ub64(s){const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.leng
 function rle(a){const o=[];let i=0;while(i<a.length){const v=a[i];let n=1;while(i+n<a.length&&a[i+n]==v&&n<255)n++;o.push(v,n);i+=n}return b64(new Uint8Array(o))}
 function unrle(s,n){const u=ub64(s),a=new Uint8Array(n);let p=0;for(let i=0;i<u.length;i+=2){a.fill(u[i],p,p+u[i+1]);p+=u[i+1]}return a}
 function serialize(){const hs=[],os=[];objs.forEach((o,id)=>{if(!o)return;if(o.k=='h')hs.push(id,o.x,o.y,o.c,o.l,o.v,o.z||0);else os.push([id,o])});
- return{v:5,auc:G.auc||[],sig:G.sig,ai:G.ai,ach:G.ach,stats:G.stats,set:G.set,subs:G.subs,hist:G.hist,tod:TOD,N,seed:G.seed,y0:G.y0,day:G.day,money:G.money,loan:G.loan,fin:G.fin,finL:G.finL,nv:G.nv,speed:G.speed,news:G.news.slice(0,20),zones:G.zones,
+ return{v:5,plans:G.plans||[],auc:G.auc||[],sig:G.sig,ai:G.ai,ach:G.ach,stats:G.stats,set:G.set,subs:G.subs,hist:G.hist,tod:TOD,N,seed:G.seed,y0:G.y0,day:G.day,money:G.money,loan:G.loan,fin:G.fin,finL:G.finL,nv:G.nv,speed:G.speed,news:G.news.slice(0,20),zones:G.zones,
   ter:rle(ter),road:rle(road),roadc:rle(roadc),rail:rle(rail),zone:rle(zone),shd:b64(shd),olen:objs.length,hs,os,
   cities:cities.map(c=>Object.assign({},c,{houses:undefined,zl:undefined})),
   vehs:G.vehs.map(v=>Object.assign({},v,{path:undefined,hist:undefined,pi:0,prog:0,state:v.state=='move'?'load':v.state,wait:.2})),inds:G.inds,st:G.st,cam:[cx,cy,TW]}}
@@ -756,7 +771,7 @@ function load(slot){let d;try{d=JSON.parse(localStorage.getItem('uev_s'+slot))}c
  const HS=d.v>=3?7:6;for(let i=0;i<d.hs.length;i+=HS){const[id,x,y,c,l,v,z]=d.hs.slice(i,i+HS);const o={k:'h',x,y,c,l,v};if(z)o.z=z;objs[id]=o;occ[idx(x,y)]=id;cities[c].houses.push(id)}
  for(const c of cities){c.jobs=0;for(const h of c.houses){const o=objs[h];if(o.z)c.jobs+=CAP[o.l]}}
  for(const[id,o]of d.os){objs[id]=o;if(o.tiles){o.tiles.forEach(t=>occ[t]=id);continue}const w=o.w||1,h=o.h||1;for(let j=0;j<h;j++)for(let k=0;k<w;k++)occ[idx(o.x+k,o.y+j)]=id}
- G={v:3,auc:d.auc||[],sig:d.sig||{},ai:d.ai||aiNew(),ach:d.ach||{},stats:Object.assign({crash:0,subs:0,wish:0},d.stats),set:Object.assign({dn:true,sea:true,cl:true,acc:true,ar:false},d.set),subs:d.subs||[],hist:d.hist||[],N,seed:d.seed,y0:d.y0,day:d.day,money:d.money,loan:d.loan,fin:d.fin,finL:d.finL,cities,inds:d.inds,st:d.st,vehs:[],news:d.news||[],nv:d.nv,speed:d.speed??1,slot,zones:d.zones||[]};
+ G={v:3,plans:d.plans||[],auc:d.auc||[],sig:d.sig||{},ai:d.ai||aiNew(),ach:d.ach||{},stats:Object.assign({crash:0,subs:0,wish:0},d.stats),set:Object.assign({dn:true,sea:true,cl:true,acc:true,ar:false},d.set),subs:d.subs||[],hist:d.hist||[],N,seed:d.seed,y0:d.y0,day:d.day,money:d.money,loan:d.loan,fin:d.fin,finL:d.finL,cities,inds:d.inds,st:d.st,vehs:[],news:d.news||[],nv:d.nv,speed:d.speed??1,slot,zones:d.zones||[]};
  G.vehs=d.vehs.map(v=>Object.assign(v,{hist:[v.tile],path:[v.tile],pi:0,prog:0}));
  if(!d.v||d.v<2){for(let i=0;i<NN;i++)if(rail[i]){let m=RX;const x=i%N,y=(i/N)|0;for(const q of DB)if(isRail(x+q[0],y+q[1]))m|=q[2];rail[i]=m}}
  if(!roadc){roadc=new Uint8Array(NN);autoLinkRoads()}
@@ -803,10 +818,13 @@ function drawAuth(o,k){const a=AUTHB[o.t];
   if(a.id=='rat'){box(o.x+.8,o.y+.8,.4,.4,26*k,a.c,null,a.h*k)}
   if(TW>=40)windows(b,a.h>30?3:2,4,k,false)}
  if(TW>=24){ctx.font=`${Math.round(TW*.32)}px system-ui`;ctx.textAlign='center';const p=W2S(o.x+1,o.y+1);ctx.fillText(a.e,p[0],p[1]-a.h*k-TW*.3)}}
+const ANX=[[1,0],[1,1],[0,1],[.5,1]];
+function drawAnnex(o,k){const I=IND[o.t],l=ilv(o);if(l<2)return;for(let n=0;n<l-1;n++){const a=ANX[n],sz=.42,x=o.x+a[0]*(I.w-sz-.08)+.04,y=o.y+a[1]*(I.h-sz-.08)+.04;const hh=(16+n*5)*k;const AC=['#cfd8dc','#b0bec5','#d7ccc8','#ffcc80'];const b=box(x,y,sz,sz,hh,n%2?AC[n]:I.mc,null);if(n==3)pyr(b,'#e65100',6*k);else roof(b,'#78909c',1,3*k)}}
 function drawInd(o,k,time){const I=IND[o.t];const parts=I.parts.slice().sort((a,b)=>(a[0]+a[2]+a[1]+a[3])-(b[0]+b[2]+b[1]+b[3]));const active=I.prod||o.lastProd>0;
  for(const p of parts){const b=box(o.x+p[0],o.y+p[1],p[2],p[3],p[4]*k,p[5],p[6]=='f'?p[7]:null);
   if(p[6]=='g')roof(b,p[7],1,8*k);else if(p[6]=='p')pyr(b,p[7],p[4]>20?10*k:12*k);
   else if((p[6]=='c'||p[6]=='t')&&active&&TW>=20){const c=mid(b.T[0],b.T[2]);for(let j=0;j<3;j++){const ph=(time*.35+j/3+o.x*.13)%1;ctx.fillStyle=p[6]=='t'?`rgba(255,255,255,${.6*(1-ph)})`:`rgba(120,120,120,${.5*(1-ph)})`;ctx.beginPath();ctx.arc(c[0]+ph*14*k,c[1]-ph*34*k,(4+ph*9)*k,0,7);ctx.fill()}}}
+ drawAnnex(o,k);
  if(TW>=24){ctx.font=`${Math.round(TW*.3)}px system-ui`;ctx.textAlign='center';const p=W2S(o.x+o.w/2,o.y+o.h/2);ctx.fillText(I.e,p[0],p[1]-40*k)}}
 function segs(x,y,arr){const c=W2S(x+.5,y+.5),r=[];for(const d of D4){const a=x+d[0],b=y+d[1];if(inb(a,b)&&arr[idx(a,b)])r.push(W2S(x+.5+d[0]*.5,y+.5+d[1]*.5))}return[c,r]}
 function strokeSegs(c,r,w,col,dot){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='butt';ctx.beginPath();for(const p of r){ctx.moveTo(c[0],c[1]);ctx.lineTo(p[0],p[1])}ctx.stroke();if(dot!==false){ctx.fillStyle=col;ctx.beginPath();ctx.arc(c[0],c[1],w/2,0,7);ctx.fill()}}
@@ -945,8 +963,9 @@ function render(time){ctx.setTransform(DPR,0,0,DPR,0,0);ctx.fillStyle='#161a14';
  if(hover&&inb(hover[0],hover[1])&&!preview&&['road','rail','ind','air','auth'].includes(tool)){const lc=landCost(hover[0],hover[1]);const p=W2S(hover[0]+.5,hover[1]+.5);label(p[0],p[1]+18,lc?'Land '+eur(lc)+'/Feld':'Land gratis',lc?'#ffd27a':'#9be59b',11)}
  // Labels
  if(detail&&TW>=30){ctx.font='700 11px Nunito,system-ui';for(const id of G.st){const s=objs[id];if(s.own=='city')continue;const p=W2S(s.x+.5,s.y+.5);if(p[0]<-80||p[0]>W+80||p[1]<-40||p[1]>H+40)continue;label(p[0],p[1]-26*k-10,s.name,'#cfe6ff',11)}}
- if(detail&&TW>=30){for(const id of G.inds){const o=objs[id];if(!o)continue;const p=W2S(o.x+o.w/2,o.y+o.h/2);if(p[0]<-80||p[0]>W+80||p[1]<-60||p[1]>H+60)continue;const a=(G.auc||[]).some(q=>q.id==id);label(p[0],p[1]-40*k-12,`${IND[o.t].e} ${'★'.repeat(ilv(o))}${o.own=='me'?' 🔑':o.own=='ai'?' 🏁':''}${a?' 🔨':''}`,o.own=='me'?'#ffe066':o.own=='ai'?'#ffb3a8':'#fff',11)}}
- if(TW<24){ctx.textAlign='center';ctx.textBaseline='middle';for(const id of G.inds){const o=objs[id];if(!o)continue;const p=W2S(o.x+o.w/2,o.y+o.h/2);if(p[0]<-20||p[0]>W+20||p[1]<-20||p[1]>H+20)continue;const r=TW<8?9:12;ctx.fillStyle='rgba(244,239,228,.9)';ctx.beginPath();ctx.arc(p[0],p[1]-r*.6,r,0,7);ctx.fill();ctx.font=`${Math.round(r*1.2)}px system-ui`;ctx.fillText(IND[o.t].e,p[0],p[1]-r*.6+1)}ctx.textBaseline='alphabetic'}
+ for(const p of (G.plans||[])){const I=IND[p.t],q=[W2S(p.x,p.y),W2S(p.x+I.w,p.y),W2S(p.x+I.w,p.y+I.h),W2S(p.x,p.y+I.h)];if(q[1][0]<-60||q[3][0]>W+60||q[2][1]<-60||q[0][1]>H+60)continue;ctx.fillStyle='rgba(255,193,7,.18)';ctx.strokeStyle='#ffc107';ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();q.forEach((pt,j)=>j?ctx.lineTo(pt[0],pt[1]):ctx.moveTo(pt[0],pt[1]));ctx.closePath();ctx.fill();ctx.stroke();ctx.setLineDash([]);const c=W2S(p.x+I.w/2,p.y+I.h/2);label(c[0],c[1]-6,`🚧 ${I.e} ab ${dateStr(p.open).replace(/^\d+\. /,'')}`,'#ffe082',11)}
+ if(detail&&TW>=30){for(const id of G.inds){const o=objs[id];if(!o)continue;const p=W2S(o.x+o.w/2,o.y+o.h/2);if(p[0]<-80||p[0]>W+80||p[1]<-60||p[1]>H+60)continue;const a=(G.auc||[]).some(q=>q.id==id);label(p[0],p[1]-40*k-12,`${lvi(o)}${o.own=='me'?' 🔑':o.own=='ai'?' 🏁':''}${a?' 🔨':''}`,o.own=='me'?'#ffe066':o.own=='ai'?'#ffb3a8':'#fff',11)}}
+ if(TW<24){ctx.textAlign='center';ctx.textBaseline='middle';for(const id of G.inds){const o=objs[id];if(!o)continue;const p=W2S(o.x+o.w/2,o.y+o.h/2);if(p[0]<-20||p[0]>W+20||p[1]<-20||p[1]>H+20)continue;const r=TW<8?9:12,l=ilv(o),fs=Math.round(r*(l>1?1:1.2)),wd=(l-1)*fs*1.05;ctx.fillStyle=o.own=='me'?'rgba(255,224,102,.95)':'rgba(244,239,228,.9)';ctx.beginPath();if(ctx.roundRect)ctx.roundRect(p[0]-r-wd/2,p[1]-r*1.6,2*r+wd,2*r,r);else ctx.arc(p[0],p[1]-r*.6,r,0,7);ctx.fill();ctx.font=`${fs}px system-ui`;ctx.fillText(lvi(o),p[0],p[1]-r*.6+1)}ctx.textBaseline='alphabetic'}
  for(const c of cities){const p=W2S(c.x+.5,c.y+.5);if(p[0]<-150||p[0]>W+150||p[1]<-60||p[1]>H+60)continue;const yy=p[1]-(detail?60*k+10:12);
   const nd=NEEDS[stageOf(c.pop)].map(n=>{const r=c.need[n]?Math.min(1,(c.last[n]||0)/c.need[n]):0;return CARGO[n].e+(r>=.6?'✓':r>=.3?'~':'✗')}).join(' ');
   label(p[0],yy,`${c.name}  ${fmt(c.pop)}${c.wish?'  💬':''}`,'#fff',13,true);if(nd&&(TW>=10||c.pop>=500))label(p[0],yy+20,nd,'#fff',11)}
@@ -1025,7 +1044,10 @@ function setTool(t,sub){if(t=='line'||t=='list'){closePanel();pickerOpen=false;t
  document.querySelectorAll('#tools button').forEach(b=>b.classList.toggle('on',b.dataset.t==g));$('#hint').textContent=HINT[t]||'';if(sub)return;
  closePanel();pickerOpen=false;markBtn(g);
  if(t=='zone')showZonePicker();else if(t=='road')showRoadPicker();else if(t=='rail')showRailPicker();else if(t=='auth')showAuthPicker();else if(t=='ind')showIndPicker()}
-function setSpeed(s){G.speed=s;document.querySelectorAll('#spd button').forEach(b=>b.classList.toggle('on',+b.dataset.s==s))}
+let lastSp=1;const SPL=['❚❚','1×','2×','4×'];
+function setSpeed(s){G.speed=s;if(s>0)lastSp=s;document.querySelectorAll('#spd button').forEach(b=>b.classList.toggle('on',+b.dataset.s==s));const pp=$('#ppBtn'),cy=$('#cycBtn');if(pp){pp.textContent=s?'❚❚':'▶';pp.classList.toggle('on',s==0);cy.textContent=SPL[s?s:lastSp];cy.classList.toggle('on',s>0)}}
+$('#ppBtn').addEventListener('click',()=>{if(G)setSpeed(G.speed?0:lastSp)});
+$('#cycBtn').addEventListener('click',()=>{if(!G)return;const n=G.speed?(G.speed%3)+1:lastSp;setSpeed(n);toast('Tempo '+SPL[n])});
 $('#spd').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&G)setSpeed(+b.dataset.s)});
 $('#miniBtn').onclick=()=>{mini.style.display=mini.style.display=='none'?'':'none';miniDirty=true};
 $('#menuBtn').onclick=()=>showMenu();
@@ -1077,7 +1099,7 @@ ACT.lineFrom=id=>{const s=objs[id];openLine({net:stNet(s),stops:[+id]})};
 ACT.veh=id=>showVeh(+id);
 function showInd(id){const o=objs[id];selObj=-1;openPanel(o.name,()=>{if(!objs[id])return'<p>Abgerissen.</p>';const I=IND[o.t];const lv=ilv(o),b=ibase(o);
  let h=`<div class="big">${I.e} <span style="font-size:16px">${I.n}</span></div>`;
- h+=`<div class="sec"><h4><span style="color:var(--acc);font-size:16px;letter-spacing:1px">${stars(lv)}</span><small>Stufe ${ROM[lv]} · ${Math.round(LVF[lv]*100)} % Leistung</small></h4>`;
+ h+=`<div class="sec"><h4><span style="font-size:18px">${lvHtml(o)}</span><small>Stufe ${ROM[lv]} · ${Math.round(LVF[lv]*100)} % Leistung</small></h4>`;
  if(lv<5){const n0=LVX[lv]*b,n1=LVX[lv+1]*b,pr=Math.max(0,Math.min(1,((o.xp||0)-n0)/(n1-n0)));h+=`${bar(pr,'var(--acc)')}<p class="mut">Noch ${fmt(Math.max(0,n1-(o.xp||0)))} t abtransportieren bis Stufe ${ROM[lv+1]}. Wird kaum etwas abgeholt, sinkt die Stufe wieder.</p>`}else h+='<p class="ok">Höchste Stufe erreicht!</p>';
  h+='</div>';
  if((o.idle||0)>=IDLE_WARN)h+=`<p class="bad">⚠️ Schließung droht: seit ${o.idle} Monaten nichts abgeholt. Ab ${IDLE_CLOSE} Monaten kann der Betrieb schließen.</p>`;else if((o.idle||0)>=12)h+=`<p class="mut">Seit ${o.idle} Monaten nichts abgeholt – nach ${IDLE_CLOSE} Monaten ohne Abtransport kann ein Betrieb auf Stufe I schließen.</p>`;
@@ -1192,8 +1214,9 @@ function showOverview(tab){ovTab=tab||ovTab;selObj=-1;openPanel('Übersicht',()=
   const mxv=Math.max(1,...mv.map(v=>Math.abs(v.profY)));
   h+=mv.length?`<details class="tips"><summary>🚗 Alle Fahrzeuge einzeln (${mv.length})</summary><div class="vc">`+mv.slice().sort((a,b)=>b.profY-a.profY).map(v=>`<button data-a="ovv" data-v="${v.id}"><b>${VI(v)}</b><span>${esc(v.name)}${v.state=='lost'?' <span class="bad">⚠️</span>':''}${age(v)>MAXAGE[VMB[v.m].net]?' ⏳':''}${v.brk>0?' 🔧':''}</span><em class="${v.profY>=0?'ok':'bad'}">${eur(v.profY)}</em><small>${esc(rn(v))}</small><i><u style="width:${Math.round(Math.abs(v.profY)/mxv*100)}%;background:${v.profY>=0?'var(--grn)':'var(--red)'}"></u></i></button>`).join('')+'</div></details>':'<p class="mut">Noch keine Fahrzeuge. Baue zwei Haltestellen und tippe auf 🚌 Fahrzeuge.</p>';}
  else if(ovTab=='inds'){const au=(G.auc||[]).filter(a=>objs[a.id]);if(au.length)h+='<h3>🔨 Laufende Versteigerungen</h3><div class="vc">'+au.map(a=>{const o=objs[a.id];return`<button data-a="oind" data-v="${a.id}"><b>${IND[o.t].e}</b><span>${esc(o.name)}</span><em>${eur(a.bid)}</em><small>${a.lead=='me'?'Du führst':esc(G.ai.name)+' führt'} · bis ${dateStr(a.end)}</small></button>`}).join('')+'</div>';
-  const own=G.inds.filter(id=>objs[id]&&objs[id].own=='me');h+=`<h3>🔑 Deine Betriebe · ${own.length}</h3>`+(own.length?'<div class="vc">'+own.map(id=>{const o=objs[id];return`<button data-a="oind" data-v="${id}"><b>${IND[o.t].e}</b><span>${esc(o.name)}</span><em class="ok">${eur(o.inc||0)}</em><small>${stars(ilv(o))} · ${fmt(o.lastTrans||0)} t abtransportiert</small></button>`}).join('')+'</div>':'<p class="mut">Noch keine. Gründe einen unter 🏙️ Stadt → Industrie oder ersteigere einen bestehenden (Betrieb antippen).</p>');
-  const oth=G.inds.filter(id=>objs[id]&&objs[id].own!='me').sort((a,b)=>ilv(objs[b])-ilv(objs[a]));h+=`<h3>Andere Betriebe · ${oth.length}</h3><div class="vc">`+oth.map(id=>{const o=objs[id];return`<button data-a="oind" data-v="${id}"><b>${IND[o.t].e}</b><span>${esc(o.name)}</span><em>${o.own=='ai'?'🏁':'frei'}</em><small>${stars(ilv(o))} · Wert ${eur(ival(o))}${(o.idle||0)>=IDLE_WARN?' · ⚠️ schließt bald':''}</small></button>`}).join('')+'</div>'}
+  const pls=G.plans||[];if(pls.length)h+='<h3>🚧 Geplante Betriebe</h3><div class="vc">'+pls.map((p,i)=>`<button data-a="oplan" data-v="${i}"><b>${IND[p.t].e}</b><span>${esc(p.name)}</span><em>${dateStr(p.open)}</em><small>Eröffnet bald – plane schon eine Strecke dorthin</small></button>`).join('')+'</div>';
+  const own=G.inds.filter(id=>objs[id]&&objs[id].own=='me');h+=`<h3>🔑 Deine Betriebe · ${own.length}</h3>`+(own.length?'<div class="vc">'+own.map(id=>{const o=objs[id];return`<button data-a="oind" data-v="${id}"><b>${IND[o.t].e}</b><span>${esc(o.name)}</span><em class="ok">${eur(o.inc||0)}</em><small>${lvi(o)} · ${fmt(o.lastTrans||0)} t abtransportiert</small></button>`}).join('')+'</div>':'<p class="mut">Noch keine. Gründe einen unter 🏙️ Stadt → Industrie oder ersteigere einen bestehenden (Betrieb antippen).</p>');
+  const oth=G.inds.filter(id=>objs[id]&&objs[id].own!='me').sort((a,b)=>ilv(objs[b])-ilv(objs[a]));h+=`<h3>Andere Betriebe · ${oth.length}</h3><div class="vc">`+oth.map(id=>{const o=objs[id];return`<button data-a="oind" data-v="${id}"><b>${IND[o.t].e}</b><span>${esc(o.name)}</span><em>${o.own=='ai'?'🏁':'frei'}</em><small>${lvi(o)} · Wert ${eur(ival(o))}${(o.idle||0)>=IDLE_WARN?' · ⚠️ schließt bald':''}</small></button>`}).join('')+'</div>'}
  else if(ovTab=='rank'){const a=compVal('me'),b=compVal('ai'),mx=Math.max(a,b,1);h+=`<div style="margin:8px 0"><b>Deine Firma</b> · ${eur(a)}${bar(a/mx,'var(--grn)')}</div><div style="margin:8px 0"><b>${esc(G.ai.name)}</b> · ${eur(b)}${bar(b/mx,'#b03a2e')}</div><p class="mut">Firmenwert = Geld − Kredit + halber Fahrzeugwert. Die Konkurrenz baut eigene Buslinien zwischen Städten.</p>${row('Konkurrenz-Fahrzeuge',G.vehs.filter(v=>v.own=='ai').length)}${row('Zugunglücke bisher',G.stats.crash)}`}
  else if(ovTab=='ach'){const n=Object.keys(G.ach).length;h+=`<p><b>${n} von ${ACH.length}</b> Erfolgen</p>`+ACH.map(([id,nm,e])=>row((G.ach[id]?e:'🔒')+' '+nm,G.ach[id]?`<span class="ok">${dateStr(G.ach[id])}</span>`:'')).join('')}
  else if(ovTab=='subs'){h+=G.subs.length?G.subs.map(q=>`<div class="row"><span>${CARGO[q.c].e} ${CARGO[q.c].n}: ${esc(subName(q.from))} → ${esc(subName(q.to))}</span><span>${q.won?`<span class="ok">✓ doppelt bis ${dateStr(q.until)}</span>`:`<span class="mut">offen bis ${dateStr(q.exp)}</span>`}</span></div>`).join('')+'<p class="mut">Wer die Fracht als Erster von A nach B bringt, bekommt ein Jahr lang doppelte Bezahlung auf dieser Strecke.</p>':'<p class="mut">Gerade keine Aufträge. Neue kommen jeden Monat dazu.</p>';
@@ -1201,7 +1224,8 @@ function showOverview(tab){ovTab=tab||ovTab;selObj=-1;openPanel('Übersicht',()=
  else if(ovTab=='fin'){const f=G.fin,l=G.finL;h+=`<div class="big">${eur(G.money)}</div>${row('Kredit',eur(G.loan)+' (5 % Zinsen)')}<div class="acts"><button data-a="loan" data-v="1">+100.000 € Kredit</button><button data-a="loan" data-v="-1">100.000 € tilgen</button></div>
   <h3>Dieses Jahr</h3>${row('Einnahmen',eur(f.inc))}${row('Betriebskosten',eur(f.run))}${row('Bau',eur(f.bld))}${row('Fahrzeugkauf',eur(f.veh))}${row('Zinsen',eur(f.int))}`+(G.hist.length?'<h3>Verlauf</h3>'+(()=>{const mx=Math.max(1,...G.hist.map(q=>Math.max(q.inc,q.cost)));return G.hist.map(q=>`<div style="margin:4px 0"><span class="mut">${q.y}</span> ${eur(q.inc-q.cost)}<div class="bar"><i style="width:${q.inc/mx*100}%;background:var(--grn)"></i></div><div class="bar"><i style="width:${q.cost/mx*100}%;background:var(--red)"></i></div></div>`).join('')})():'')+(l?`<h3>Letztes Jahr</h3>${row('Einnahmen',eur(l.inc))}${row('Kosten gesamt',eur(l.run+l.bld+l.veh+l.int))}`:'')}
  else h+=G.news.map(n=>`<div class="row"><span>${esc(n.t)}</span><span class="mut">${dateStr(n.d)}</span></div>`).join('')||'<p class="mut">Keine Nachrichten.</p>';return h},ovTab!='news')}
-ACT.ov=t=>showOverview(t);ACT.oind=id=>{const o=objs[+id];if(!o)return;jump(o.x+1,o.y+1);showInd(+id)};
+ACT.ov=t=>showOverview(t);ACT.oplan=i=>{const p=(G.plans||[])[+i];if(!p)return;jump(p.x+1,p.y+1);if(innerWidth<700)closePanel();toast(`🚧 Hier entsteht ${p.name} – eröffnet ${dateStr(p.open)}.`)};
+ACT.oind=id=>{const o=objs[+id];if(!o)return;jump(o.x+1,o.y+1);showInd(+id)};
 ACT.bulk=val=>{const[op,net]=val.split(':');const vs=pv().filter(v=>VMB[v.m].net==net);if(op=='serv'){const c=vs.reduce((a,v)=>a+servCost(v),0);if(!spend(c,'veh'))return;vs.forEach(v=>v.serv=G.day);toast(`${vs.length} Fahrzeuge gewartet – Zuverlässigkeit wieder hoch.`)}else{const rs=vs.filter(v=>renewCost(v)!=null);const c=rs.reduce((a,v)=>a+renewCost(v),0);if(G.money<c){toast(`Zu wenig Geld (${eur(c)} nötig).`);return}let n=0;rs.forEach(v=>{if(renew(v))n++});toast(`${n} Fahrzeuge auf das neueste Modell erneuert.`)}showOverview('vehs')};ACT.oc=id=>{const c=cities[+id];jump(c.x,c.y);showCity(+id)};ACT.ovv=id=>{const v=G.vehs.find(q=>q.id==+id);if(v){const p=posAt(v,0);jump(Math.floor(p[0]),Math.floor(p[1]));showVeh(v.id)}};
 ACT.loan=d=>{if(+d>0){if(G.loan>=750000){toast('Höchstkredit 750.000 € erreicht.');return}G.loan+=100000;G.money+=100000}else{if(G.loan<=0)return;if(G.money<100000){toast('Nicht genug Geld zum Tilgen.');return}G.loan-=100000;G.money-=100000}showOverview('fin')};
 
@@ -1220,6 +1244,7 @@ ACT.mquit=()=>{save(G.slot,true);G=null;closePanel();showStart()};
 function showHelp(){openPanel("So geht's",()=>`<p><b>Ziel:</b> Lass die Städte groß werden und verdiene Geld mit Transport.</p>
 <h3>Städte</h3><p>Städte wachsen von selbst. Ab <b>500</b> Einwohnern brauchen sie 🍞 Lebensmittel, ab <b>2.000</b> zusätzlich 🧱 Baustoffe, ab <b>6.000</b> 📦 Waren. Fehlen die Lieferungen, wächst die Stadt kaum noch. Behörden entstehen automatisch; du kannst sie früher bauen. Wohnzonen zeigen der Stadt, wo sie bauen soll.</p>
 <h3>Lieferketten</h3><p>🌾 Bauernhof → 🥫 Lebensmittelfabrik → Stadt<br>🌲 Forstbetrieb → 🪚 Sägewerk → Stadt<br>⛏️ Erz + ⚫ Kohle → 🏭 Stahlwerk → ⚙️ Fabrik → Stadt<br>⚫ Kohle → ⚡ Kraftwerk</p>
+<h3>Neu in v2.9</h3><p>Die Stufe eines Betriebs siehst du an den Symbolen (Kraftwerk Stufe III = ⚡⚡⚡) und am Gebäude: Mit jeder Stufe kommt ein Anbau dazu. Neue Betriebe werden Monate vorher als 🚧 Baustelle angekündigt. Handy: Pause und Tempo als zwei große Knöpfe.</p>
 <h3>Neu in v2.8</h3><p>Betriebe auf Stufe I, bei denen 3 Jahre lang nichts abgeholt oder angeliefert wird, schließen (Warnung nach 2½ Jahren). Dafür eröffnet woanders ein neuer Betrieb derselben Art.</p>
 <h3>Neu in v2.7: Betriebe</h3><p>Betriebe steigen von selbst bis Stufe V, je mehr abtransportiert wird – und fallen zurück, wenn kaum etwas abgeholt wird. Die Produktion schwankt jeden Monat (Jahreszeit, Rekordmonate, Störungen). Freie Betriebe kannst du ersteigern – die Konkurrenz bietet mit. Eigene Betriebe bringen Betriebsgewinn.</p>
 <h3>Neu in v2.6</h3><p>Handy: Werkzeugleiste in Gruppen (Bauen, Linie, Stadt), Menüs zum Ziehen größer und kleiner, alle Bau-Menüs als Karten. Übersicht zeigt Linien mit Gewinnbalken. Rote Punkte bei „Verbindung zeigen“ antippen schließt Lücken. Oberleitung abbauen, Spielstand exportieren und importieren.</p>
