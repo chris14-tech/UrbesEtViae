@@ -48,7 +48,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#0f1720;bor
 <div id="toasts"></div>
 <div id="hint"></div>
 <div id="bbar" hidden><span id="btxt"></span><button id="bok" class="pri"></button><button id="bx" aria-label="Abbrechen">✕</button></div>
-<div id="ver">v3.2</div>
+<div id="ver">v3.2.1</div>
 
 <style>
 #panel{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 54px);width:360px;max-height:calc(100% - 150px);background:var(--pan);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;z-index:4;box-shadow:0 10px 30px #0008}
@@ -670,7 +670,8 @@ function landOk(x,y){const k=landCity(x,y);return k<0||repOf(cities[k],'me')>=50
 function chargeLandRep(tiles){const cnt={};for(const[x,y]of tiles){const i=idx(x,y);if(ter[i]==1||ter[i]==5)continue;const k=landCity(x,y);if(k>=0)cnt[k]=(cnt[k]||0)+1}for(const k in cnt){const c=cities[k];c.landY=(c.landY||0)+cnt[k];const over=Math.max(0,c.landY-15);const d=-Math.min(cnt[k],over)*.6;if(d<0)repAdd(c,'me',d,'land')}}
 function areaCost(x,y,w,h){let l=0,t=0;for(let j=0;j<h;j++)for(let k=0;k<w;k++){l+=landCost(x+k,y+j);t+=treeCost(idx(x+k,y+j))}return{l,t}}
 function costNote(l,t){const a=[];if(l)a.push('Land '+eur(l));if(t)a.push('Bäume fällen '+eur(t));return a.length?' (inkl. '+a.join(', ')+')':''}
-function layPreview(a,b){const[k,net]=LAYT[tool];let[ax,ay]=a,[bx,by]=b;if(Math.abs(bx-ax)>=Math.abs(by-ay))by=ay;else bx=ax;const n=Math.max(Math.abs(bx-ax),Math.abs(by-ay));const sx=Math.sign(bx-ax),sy=Math.sign(by-ay);const T=[];for(let j=0;j<=n;j++)T.push([ax+sx*j,ay+sy*j]);
+function effLay(){if(LAYT[tool])return tool;if(VIEW==1)return tool=='rail'?'brR':tool=='road'?'brS':null;if(VIEW==-1)return tool=='rail'?'tuR':tool=='road'?'tuS':null;return null}
+function layPreview(a,b){const[k,net]=LAYT[effLay()];let[ax,ay]=a,[bx,by]=b;if(Math.abs(bx-ax)>=Math.abs(by-ay))by=ay;else bx=ax;const n=Math.max(Math.abs(bx-ax),Math.abs(by-ay));const sx=Math.sign(bx-ax),sy=Math.sign(by-ay);const T=[];for(let j=0;j<=n;j++)T.push([ax+sx*j,ay+sy*j]);
  const L=k=='b'?1:2,mx=k=='b'?14:40;let cost=0,why='';const tiles=T.map(([x,y],j)=>{if(!inb(x,y))return[x,y,false];const i=idx(x,y),end=j==0||j==T.length-1;let ok=true;
   if(end){if(ter[i]==1||ter[i]==5)ok=false,why='Anfang und Ende müssen an Land liegen';else if(occ[i]>=0&&!(net=='road'&&road[i]))ok=false,why='Ende ist bebaut';else if(net=='rail'&&road[i]||net=='road'&&rail[i])ok=false;else if(!landOk(x,y))ok=false,why='Ansehen unter 50 % – kein Landkauf';else cost+=(net=='rail'?RLT[selRail].c:RT[selRoad].c)+landCost(x,y)+treeCost(i)}
   else{const A=layArr(net,L),B2=layArr(net=='rail'?'road':'rail',L);if((A&&A[i])||(B2&&B2[i])||RAMP.has(i))ok=false,why='Hier liegt schon eine '+(k=='b'?'Brücke':'Tunnel');
@@ -686,9 +687,9 @@ function commitLay(p){if(!p.tiles.every(t=>t[2])){toast(p.why||'Hier geht das ni
 function removeLay(sg){const T=sg.t;for(const[e,nx]of[[T[0],T[1]],[T[T.length-1],T[T.length-2]]]){const i=idx(e[0],e[1]);const d=DB.find(q=>q[0]==nx[0]-e[0]&&q[1]==nx[1]-e[1]);if(sg.net=='rail'){rail[i]&=~d[2];if(!(rail[i]&15))rail[i]=0}else{roadc[i]&=~d[2];if(!(roadc[i]&15)&&occ[i]<0)road[i]=0}setPix(i)}
  G.lay.splice(G.lay.indexOf(sg),1);layRebuild();sigRebuild();netVer++;miniDirty=true;pixDirty=true;recomputeServe();for(const v of G.vehs)if(v.state=='move')v.replan=true;toast(sg.k=='b'?'🌉 Brücke abgerissen.':'🚇 Tunnel zugeschüttet.')}
 function layAt(x,y){const L=VIEW<0?'t':'b';return(G.lay||[]).find(sg=>sg.k==L&&sg.t.some(([a,b],j)=>a==x&&b==y&&j>0&&j<sg.t.length-1))||(G.lay||[]).find(sg=>sg.t.some(([a,b],j)=>a==x&&b==y&&(j==0||j==sg.t.length-1)))}
-function updPreview(a,b){if(LAYT[tool]){preview=layPreview(a,b);return}const ts=(tool=='rail'||tool=='road')?snapTiles(a,b):rectTiles(a,b);let cost=0,land=0,tree=0;const tiles=ts.map(([x,y])=>{const c=buildCheck(tool,x,y);if(c.ok){cost+=c.cost;land+=c.land||0;tree+=c.tree||0}return[x,y,c.ok]});preview={tiles,cost,land,tree}}
+function updPreview(a,b){if(effLay()){preview=layPreview(a,b);return}const ts=(tool=='rail'||tool=='road')?snapTiles(a,b):rectTiles(a,b);let cost=0,land=0,tree=0;const tiles=ts.map(([x,y])=>{const c=buildCheck(tool,x,y);if(c.ok){cost+=c.cost;land+=c.land||0;tree+=c.tree||0}return[x,y,c.ok]});preview={tiles,cost,land,tree}}
 let UNDO=null;const liveObjs=()=>objs.reduce((a,o)=>a+(o?1:0),0);
-function commitBuild(){if(!preview)return;const p0=preview;if(LAYT[tool]){preview=null;commitLay(p0);return}if(tool=='road'||tool=='rail'){UNDO={ter:ter.slice(),road:road.slice(),roadc:roadc.slice(),rail:rail.slice(),money:G.money,fin:Object.assign({},G.fin),sig:JSON.stringify(G.sig||{}),n:liveObjs(),t:Date.now()}}const r=commitBuild0();if(UNDO){const nt=[];for(const q of p0.tiles){const i=idx(q[0],q[1]);if((road[i]&&!UNDO.road[i])||(rail[i]&&!UNDO.rail[i]))nt.push(q)}chargeLandRep(nt)}if(UNDO&&UNDO.n!=liveObjs())UNDO=null;if(UNDO){const tc=new Uint8Array(ter.length);for(let i=0;i<ter.length;i++)if(ter[i]!=UNDO.ter[i]||road[i]!=UNDO.road[i]||rail[i]!=UNDO.rail[i])tc[i]=1;UNDO.tc=tc}if(UNDO)showUndo();return r}
+function commitBuild(){if(!preview)return;const p0=preview;if(p0.lay){preview=null;commitLay(p0);return}if(tool=='road'||tool=='rail'){UNDO={ter:ter.slice(),road:road.slice(),roadc:roadc.slice(),rail:rail.slice(),money:G.money,fin:Object.assign({},G.fin),sig:JSON.stringify(G.sig||{}),n:liveObjs(),t:Date.now()}}const r=commitBuild0();if(UNDO){const nt=[];for(const q of p0.tiles){const i=idx(q[0],q[1]);if((road[i]&&!UNDO.road[i])||(rail[i]&&!UNDO.rail[i]))nt.push(q)}chargeLandRep(nt)}if(UNDO&&UNDO.n!=liveObjs())UNDO=null;if(UNDO){const tc=new Uint8Array(ter.length);for(let i=0;i<ter.length;i++)if(ter[i]!=UNDO.ter[i]||road[i]!=UNDO.road[i]||rail[i]!=UNDO.rail[i])tc[i]=1;UNDO.tc=tc}if(UNDO)showUndo();return r}
 function showUndo(){const b=$('#undoBtn');b.hidden=false;clearTimeout(showUndo.t);showUndo.t=setTimeout(()=>{b.hidden=true},20000)}
 function doUndo(){if(!UNDO){$('#undoBtn').hidden=true;return}const U=UNDO;UNDO=null;ter.set(U.ter);road.set(U.road);roadc.set(U.roadc);rail.set(U.rail);G.money=U.money;G.fin=U.fin;G.sig=JSON.parse(U.sig);sigRebuild();netVer++;miniDirty=true;for(let i=0;i<U.ter.length;i++)if(U.tc&&U.tc[i])setPix(i);pixDirty=true;recomputeServe();for(const v of G.vehs)if(v.state=='move')plan(v,-1);$('#undoBtn').hidden=true;toast('↶ Letzter Bau rückgängig gemacht.')}
 function commitBuild0(){if(!preview)return;const p=preview;preview=null;
@@ -1142,7 +1143,7 @@ $('#tools').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 $('#subtools').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setTool(b.dataset.t)});
 const TGRP={stop:'road',signal:'rail',station:'rail',elec:'rail',unelec:'rail',brR:'rail',tuR:'rail',brS:'road',tuS:'road'};let pickerOpen=false;
 function markBtn(g){curTool=g;const gr=GROUPS.find(q=>q[3]&&q[3].includes(g));const ng=gr?gr[0]:null;if(innerWidth<700){curGroup=ng;renderTools()}else paintTools()}
-function setTool(t,sub){if(t=='line'||t=='list'){closePanel();pickerOpen=false;tool='view';preview=null;bstep=null;setTimeout(updBar,0);markBtn(t);$('#hint').textContent=HINT.view;if(t=='line')openLine();else showOverview('cities');return}tool=t;preview=null;bstep=null;const g=TGRP[t]||t;setTimeout(updBar,0);
+function setTool(t,sub){if(t=='line'||t=='list'){closePanel();pickerOpen=false;tool='view';preview=null;bstep=null;setTimeout(updBar,0);markBtn(t);$('#hint').textContent=HINT.view;if(VIEW&&(t=='rail'||t=='road'))setView(VIEW);if(t=='line')openLine();else showOverview('cities');return}tool=t;preview=null;bstep=null;const g=TGRP[t]||t;setTimeout(updBar,0);
  document.querySelectorAll('#tools button').forEach(b=>b.classList.toggle('on',b.dataset.t==g));$('#hint').textContent=HINT[t]||'';if(sub)return;
  closePanel();pickerOpen=false;markBtn(g);
  if(t=='zone')showZonePicker();else if(t=='road')showRoadPicker();else if(t=='rail')showRailPicker();else if(t=='auth')showAuthPicker();else if(t=='ind')showIndPicker()}
@@ -1150,9 +1151,10 @@ let lastSp=1;const SPL=['❚❚','1×','2×','4×'];
 function setSpeed(s){G.speed=s;if(s>0)lastSp=s;document.querySelectorAll('#spd button').forEach(b=>b.classList.toggle('on',+b.dataset.s==s));const pp=$('#ppBtn'),cy=$('#cycBtn');if(pp){pp.textContent=s?'❚❚':'▶';pp.classList.toggle('on',s==0);cy.textContent=SPL[s?s:lastSp];cy.classList.toggle('on',s>0)}}
 $('#undoBtn').addEventListener('click',doUndo);
 const VNAME={1:'🌉 Brücken',0:'Boden','-1':'🚇 Tunnel'};
-function setView(v){VIEW=Math.max(-1,Math.min(1,v));$('#layL').textContent=VNAME[VIEW];$('#layW').classList.toggle('on',VIEW!=0);$('#layUp').disabled=VIEW>=1;$('#layDn').disabled=VIEW<=-1}
-$('#layUp').addEventListener('click',()=>{setView(VIEW+1);toast('Ebene: '+VNAME[VIEW])});$('#layDn').addEventListener('click',()=>{setView(VIEW-1);toast('Ebene: '+VNAME[VIEW])});
-addEventListener('keydown',e=>{if(!G||e.target.closest&&e.target.closest('input,textarea'))return;if(e.key=='PageUp'){e.preventDefault();setView(VIEW+1);toast('Ebene: '+VNAME[VIEW])}else if(e.key=='PageDown'){e.preventDefault();setView(VIEW-1);toast('Ebene: '+VNAME[VIEW])}});
+function setView(v){VIEW=Math.max(-1,Math.min(1,v));if(typeof preview!='undefined'&&preview&&!preview.lay!=!effLay())preview=null;if(G&&(tool=='rail'||tool=='road')){const w=tool=='rail'?'Gleis':'Straße';$('#hint').textContent=VIEW==1?`🌉 Brücken-Ebene: ${w} ziehen baut eine Brücke – Anfang und Ende an Land, gerade, über Wasser, Straßen und Gleise.`:VIEW==-1?`🚇 Tunnel-Ebene: ${w} ziehen baut einen Tunnel – gerade, unter Bergen und Häusern durch.`:HINT[tool]}$('#layL').textContent=VNAME[VIEW];$('#layW').classList.toggle('on',VIEW!=0);$('#layUp').disabled=VIEW>=1;$('#layDn').disabled=VIEW<=-1}
+const layToast=()=>toast('Ebene: '+VNAME[VIEW]+((tool=='rail'||tool=='road')&&VIEW?` – ${tool=='rail'?'Gleis':'Straße'} baut jetzt ${VIEW>0?'eine Brücke':'einen Tunnel'}`:''));
+$('#layUp').addEventListener('click',()=>{setView(VIEW+1);layToast()});$('#layDn').addEventListener('click',()=>{setView(VIEW-1);layToast()});
+addEventListener('keydown',e=>{if(!G||e.target.closest&&e.target.closest('input,textarea'))return;if(e.key=='PageUp'){e.preventDefault();setView(VIEW+1);layToast()}else if(e.key=='PageDown'){e.preventDefault();setView(VIEW-1);layToast()}});
 setTimeout(()=>setView(0),0);
 $('#ppBtn').addEventListener('click',()=>{if(G)setSpeed(G.speed?0:lastSp)});
 $('#cycBtn').addEventListener('click',()=>{if(!G)return;const n=G.speed?(G.speed%3)+1:lastSp;setSpeed(n);toast('Tempo '+SPL[n])});
