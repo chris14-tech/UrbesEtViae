@@ -48,7 +48,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#0f1720;bor
 <div id="toasts"></div>
 <div id="hint"></div>
 <div id="bbar" hidden><span id="btxt"></span><button id="bok" class="pri"></button><button id="bx" aria-label="Abbrechen">✕</button></div>
-<div id="ver">v3.0</div>
+<div id="ver">v3.1</div>
 
 <style>
 #panel{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 54px);width:360px;max-height:calc(100% - 150px);background:var(--pan);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;z-index:4;box-shadow:0 10px 30px #0008}
@@ -485,7 +485,8 @@ function deliver(v,s){deliverC(v,s,v.cargo,v.load,v.src,v.lday);v.load=0;v.src=-
 function deliverC(v,s,cg,amt,srcId,lday){const src=objs[srcId];const dist=src?Math.max(2,Math.abs(src.x-s.x)+Math.abs(src.y-s.y)):10;
  const days=G.day-lday;const tf=Math.max(.35,Math.min(1,1-Math.max(0,days-(dist/3+8))/(dist/2+60)));
  let mult=1;if(src)for(const sb of G.subs){if(sb.c!=cg)continue;if(subMatch(sb.from,src)&&subMatch(sb.to,s)){if(!sb.won&&v.own!='ai'){sb.won=true;sb.until=G.day+365;G.stats.subs++;news(`Auftrag erfüllt: ${CARGO[sb.c].n} von ${subName(sb.from)} nach ${subName(sb.to)} – 1 Jahr doppelte Bezahlung! 🎉`)}if(G.day<sb.until)mult=2}}
- const pay=Math.round(amt*dist*CARGO[cg].r*tf*mult*((G.mkt&&G.mkt[cg])||1)*(G.econ||1)*(v.own?1:(MI[G.mode]||1)));if(v.own=='ai')G.ai.money+=pay;else if(!v.own){G.money+=pay;G.fin.inc+=pay;v.pm=(v.pm||0)+pay;if(cg=='pax'||cg=='mail')G.mPax=(G.mPax||0)+amt;else G.mFrt=(G.mFrt||0)+amt;floats.push({x:s.x+.5,y:s.y+.5,t:'+'+eur(pay),life:2})}v.profY+=pay;
+ const pay=Math.round(amt*dist*CARGO[cg].r*tf*mult*((G.mkt&&G.mkt[cg])||1)*(G.econ||1)*(v.own?1:(MI[G.mode]||1))*(s.c>=0&&cities[s.c]?(.7+.6*repOf(cities[s.c],v.own=='ai'?'ai':'me')/100):1));if(v.own=='ai')G.ai.money+=pay;else if(!v.own){G.money+=pay;G.fin.inc+=pay;v.pm=(v.pm||0)+pay;if(cg=='pax'||cg=='mail')G.mPax=(G.mPax||0)+amt;else G.mFrt=(G.mFrt||0)+amt;floats.push({x:s.x+.5,y:s.y+.5,t:'+'+eur(pay),life:2})}v.profY+=pay;
+ if(s.c>=0&&cities[s.c]){const ct=cities[s.c];ct.dg=ct.dg||{me:0,ai:0};ct.dg[v.own=='ai'?'ai':'me']+=amt*((cg=='pax'||cg=='mail')?.4:1)}
  const c=cg;if((c=='food'||c=='mat'||c=='goods')&&s.c>=0){const ct=cities[s.c];ct.deliv[c]=(ct.deliv[c]||0)+amt}
  for(const id of s.inds){const o=objs[id];if(!o)continue;const I=IND[o.t];if(I.in&&I.in.includes(c)){if(I.out)o.pend+=amt;o.recv=(o.recv||0)+amt;break}}}
 function passable(t,net,from){if(net=='air')return true;if(net=='erail'){if(!isElec(t))return false;net='rail'}if(net=='water')return ter[t]==1;if(net=='road'){if(!road[t])return false;if(from===undefined)return true;const ddx=t%N-from%N,ddy=((t/N)|0)-((from/N)|0);const d=DB.find(q=>q[0]==ddx&&q[1]==ddy);return!!(d&&(roadc[from]&d[2])&&(roadc[t]&d[3]))}if(!rail[t])return false;if(from===undefined)return true;const dx=t%N-from%N,dy=((t/N)|0)-((from/N)|0);const qi=DB.findIndex(q=>q[0]==dx&&q[1]==dy);if(qi<0)return false;const d=DB[qi];return!!((rail[from]&d[2])&&(rail[t]&d[3])&&!(SIG[from]>=0&&SIG[from]!=qi)&&!(SIG[t]>=0&&SIG[t]==(qi^1)))}
@@ -522,8 +523,9 @@ function dayTick(){const d=Math.floor(G.day);
 function addW(s,c,a){s.wait[c]=Math.min(3000,(s.wait[c]||0)+a)}
 function weekTick(){
  for(const id of G.st){const s=objs[id];if(s.serve.goods&&s.indJ)addW(s,'goods',s.indJ/120);if(s.pop+(s.jobs||0)<30)continue;const c=cities[s.c];
-  if(s.serve.pax)addW(s,'pax',(s.pop+(s.jobs||0)*.7)/45*(c&&c.auth.includes('sta')?1.2:1));
-  if(s.serve.mail)addW(s,'mail',s.pop/160*(c&&c.auth.includes('pst')?1.5:1))}
+  const rf=c&&s.own!='city'?(.5+repOf(c,s.own=='ai'?'ai':'me')/100):1;
+  if(s.serve.pax)addW(s,'pax',(s.pop+(s.jobs||0)*.7)/45*(c&&c.auth.includes('sta')?1.2:1)*rf);
+  if(s.serve.mail)addW(s,'mail',s.pop/160*(c&&c.auth.includes('pst')?1.5:1)*rf)}
  for(const id of G.inds){const o=objs[id];const I=IND[o.t];if(!I.out){o.pend=0;continue}
   const amt=((I.prod?o.prod/4.3:0)*(o.vr||1)*LVF[ilv(o)]+o.pend*(1+.12*(ilv(o)-1)));o.pend=0;o.mProd+=amt;if(amt<=0)continue;
   const ss=G.st.filter(s=>{const q=objs[s];return q.serve[I.out]&&q.inds.includes(id)});
@@ -585,8 +587,20 @@ function statTick(){G.mh=G.mh||[];const inc=G.fin.inc-(G.incPrev||0);G.incPrev=G
  const L=new Map();for(const v of G.vehs){if(v.own)continue;const M=VMB[v.m];const k=M.net+':'+v.route.join('-');const pr=(v.pm||0)-M.run/12*(1+(v.wag||0)*.1);v.pmL=pr;v.pm=0;if(!L.has(k))L.set(k,{v,p:0,n:0});const e=L.get(k);e.p+=pr;e.n++}
  G.rep=[...L.values()].map(e=>({id:e.v.id,name:e.v.route.map(id=>objs[id]?.name||'?').join(' → '),p:Math.round(e.p),n:e.n,m:e.v.m})).sort((a,b)=>b.p-a.p);
  if(G.rep.length>1&&G.mh.length>1){const b=G.rep[0],w=G.rep[G.rep.length-1];news(`📊 Monatsbericht: Beste Linie ${b.name} (${eur(b.p)}) · Schwächste ${w.name} (${eur(w.p)})`)}}
+function repTick(){const isSt=id=>objs[id]&&objs[id].k=='s';
+ cities.forEach((c,ci)=>{c.rl={me:{},ai:{}};const R2=cRad(c)+2;
+  for(const who of['me','ai']){
+   const dg=(c.dg&&c.dg[who])||0;if(dg>0)repAdd(c,who,Math.min(8,dg/60),'deliv');
+   let ex=0,el=0;for(const v of G.vehs){if((who=='ai')!=(v.own=='ai')||v.own=='city')continue;if(!v.route.some(id=>isSt(id)&&objs[id].c==ci))continue;const M=VMB[v.m];if(M.elec)el++;else if(M.net=='rail'&&M.from<1958)ex+=1;else if(M.net=='rail'||M.net=='road')ex+=.5;else if(M.net=='air')ex+=.8}
+   if(ex)repAdd(c,who,-Math.min(5,ex*.35),'exhaust');if(el)repAdd(c,who,Math.min(2,el*.25),'clean');
+   let nz=0;for(const id of G.inds){const o=objs[id];if(!o||(o.own=='ai')!=(who=='ai')||!o.own)continue;if(Math.hypot(o.x-c.x,o.y-c.y)<R2+2)nz+=1}for(const id of G.st){const o=objs[id];if(!o||o.t!='air'||(o.own=='ai')!=(who=='ai'))continue;if(Math.hypot(o.x-c.x,o.y-c.y)<R2+3)nz+=1.5}
+   if(who=='me'){let rt=0;for(let y=Math.max(0,Math.round(c.y-R2));y<=Math.min(N-1,c.y+R2);y++)for(let x=Math.max(0,Math.round(c.x-R2));x<=Math.min(N-1,c.x+R2);x++)if(rail[idx(x,y)])rt++;nz+=Math.min(3,rt*.03)}
+   if(nz)repAdd(c,who,-Math.min(5,nz*.6),'noise');
+   const pk=(c.auth||[]).filter(a=>a=='park').length;if(pk)repAdd(c,who,pk*.3,'park');
+   const r=repOf(c,who);if(Math.abs(70-r)>1)repAdd(c,who,(70-r)*.03,'drift')}
+  c.dg={me:0,ai:0};if(year()!=c.landYr){c.landYr=year();c.landY=0}})}
 function monthTick(){
- mktTick();statTick();
+ mktTick();statTick();repTick();
  aucTick();closeTick();
  for(const c of cities)monthCity(c,false);
  subTick();const ns=G.set.sea?seasonOf(G.day):2;if(ns!=SEA){SEA=ns;for(let i=0;i<N*N;i++)setPix(i);news(['Der Winter ist da ❄️','Frühling – alles wird grün 🌱','Sommer – die Felder reifen ☀️','Herbst – die Blätter färben sich 🍂'][ns])}
@@ -612,7 +626,7 @@ function yearTick(){for(const v of G.vehs){v.profL=v.profY;v.profY=0}G.finL=G.fi
 function spend(a,cat){if(isSand())G.money=Math.max(G.money,1e9+a);if(G.money<a){toast(`Zu wenig Geld (${eur(a)} nötig). Nimm unter Übersicht → Finanzen einen Kredit auf.`);return false}G.money-=a;G.fin[cat]+=a;return true}
 function buildCheck(tl,x,y){if(!inb(x,y))return{ok:false,cost:0};const i=idx(x,y);if(tl!='bull'&&tl!='signal'&&tl!='elec'&&tl!='unelec'&&inPlan(x,y))return{ok:false,cost:0,why:'Hier entsteht bald ein Betrieb'};
  if(tl=='road'||tl=='rail'){const arr=tl=='road'?road:rail,oth=tl=='road'?rail:road;if(tl=='rail'&&arr[i]&&rtype(i)==selRail)return{ok:true,cost:0};if(tl=='road'&&arr[i]==selRoad)return{ok:true,cost:0};if(occ[i]>=0&&!arr[i])return{ok:false,cost:0};
-  let c=tl=='road'?RT[selRoad].c:RLT[selRail].c;if(ter[i]==1)c*=6;if(ter[i]==5)c*=8;if(arr[i])return{ok:true,cost:c};if(oth[i])return{ok:true,cost:c+200};const l=ter[i]==1||ter[i]==5?0:landCost(x,y),t=treeCost(i);return{ok:true,cost:c+l+t,land:l,tree:t}}
+  let c=tl=='road'?RT[selRoad].c:RLT[selRail].c;if(ter[i]==1)c*=6;if(ter[i]==5)c*=8;if(arr[i])return{ok:true,cost:c};if(oth[i])return{ok:true,cost:c+200};const l=ter[i]==1||ter[i]==5?0:landCost(x,y),t=treeCost(i);if(l>0&&!landOk(x,y)){const k=landCity(x,y);return{ok:false,cost:0,why:`Ansehen in ${cities[k].name} unter 50 % – kein Landkauf`}}return{ok:true,cost:c+l+t,land:l,tree:t}}
  if(tl=='zone')return{ok:ter[i]!=1,cost:0};
  if(tl=='station')return{ok:!!rail[i]&&!road[i]&&occ[i]<0&&ter[i]!=5&&G.sig[i]===undefined,cost:COST.station};
  if(tl=='bull'){const o=occ[i];if(o>=0){const ob=objs[o];if(ob.k=='h')return{ok:true,cost:300*ob.l*ob.l};if(ob.k=='a')return{ok:true,cost:20000};if(ob.k=='i')return{ok:true,cost:40000};return{ok:true,cost:500}}
@@ -629,11 +643,16 @@ function snapTiles(a,b){const r=[];let[x,y]=a;const dx=b[0]-x,dy=b[1]-y,ax=Math.
 const TREE=150;
 function landCost(x,y){let best=0;for(const c of cities){const R=cRad(c)*3+6;const d=Math.hypot(x-c.x,y-c.y);if(d>=R)continue;const f=1-d/R;const v=900*f*f*(1+c.pop/6000);if(v>best)best=v}return Math.round(best/10)*10}
 const treeCost=i=>ter[i]==2?TREE:0;
+function landCity(x,y){let best=0,bi=-1;cities.forEach((c,k)=>{const R2=cRad(c)*3+6;const d=Math.hypot(x-c.x,y-c.y);if(d>=R2)return;const f=1-d/R2,v=900*f*f*(1+c.pop/6000);if(v>best){best=v;bi=k}});return best>=10?bi:-1}
+const repOf=(c,who)=>{c.rep=c.rep||{me:70,ai:70};return c.rep[who||'me']};
+function repAdd(c,who,d,why){c.rep=c.rep||{me:70,ai:70};c.rl=c.rl||{me:{},ai:{}};const old=c.rep[who];c.rep[who]=Math.max(0,Math.min(100,old+d));c.rl[who]=c.rl[who]||{};c.rl[who][why]=(c.rl[who][why]||0)+d;if(who=='me'&&old>=50&&c.rep.me<50){news(`😠 Dein Ansehen in ${c.name} ist unter 50 % gefallen – dort kannst du kein Land mehr kaufen.`);toast(`😠 Ansehen in ${c.name} unter 50 % – kein Landkauf mehr möglich`)}if(who=='me'&&old<50&&c.rep.me>=50)news(`🙂 ${c.name} mag dich wieder: Ansehen über 50 %, Landkauf wieder möglich.`)}
+function landOk(x,y){const k=landCity(x,y);return k<0||repOf(cities[k],'me')>=50}
+function chargeLandRep(tiles){const cnt={};for(const[x,y]of tiles){const i=idx(x,y);if(ter[i]==1||ter[i]==5)continue;const k=landCity(x,y);if(k>=0)cnt[k]=(cnt[k]||0)+1}for(const k in cnt){const c=cities[k];c.landY=(c.landY||0)+cnt[k];const over=Math.max(0,c.landY-15);const d=-Math.min(cnt[k],over)*.6;if(d<0)repAdd(c,'me',d,'land')}}
 function areaCost(x,y,w,h){let l=0,t=0;for(let j=0;j<h;j++)for(let k=0;k<w;k++){l+=landCost(x+k,y+j);t+=treeCost(idx(x+k,y+j))}return{l,t}}
 function costNote(l,t){const a=[];if(l)a.push('Land '+eur(l));if(t)a.push('Bäume fällen '+eur(t));return a.length?' (inkl. '+a.join(', ')+')':''}
 function updPreview(a,b){const ts=(tool=='rail'||tool=='road')?snapTiles(a,b):rectTiles(a,b);let cost=0,land=0,tree=0;const tiles=ts.map(([x,y])=>{const c=buildCheck(tool,x,y);if(c.ok){cost+=c.cost;land+=c.land||0;tree+=c.tree||0}return[x,y,c.ok]});preview={tiles,cost,land,tree}}
 let UNDO=null;const liveObjs=()=>objs.reduce((a,o)=>a+(o?1:0),0);
-function commitBuild(){if(!preview)return;const p0=preview;if(tool=='road'||tool=='rail'){UNDO={ter:ter.slice(),road:road.slice(),roadc:roadc.slice(),rail:rail.slice(),money:G.money,fin:Object.assign({},G.fin),sig:JSON.stringify(G.sig||{}),n:liveObjs(),t:Date.now()}}const r=commitBuild0();if(UNDO&&UNDO.n!=liveObjs())UNDO=null;if(UNDO){const tc=new Uint8Array(ter.length);for(let i=0;i<ter.length;i++)if(ter[i]!=UNDO.ter[i]||road[i]!=UNDO.road[i]||rail[i]!=UNDO.rail[i])tc[i]=1;UNDO.tc=tc}if(UNDO)showUndo();return r}
+function commitBuild(){if(!preview)return;const p0=preview;if(tool=='road'||tool=='rail'){UNDO={ter:ter.slice(),road:road.slice(),roadc:roadc.slice(),rail:rail.slice(),money:G.money,fin:Object.assign({},G.fin),sig:JSON.stringify(G.sig||{}),n:liveObjs(),t:Date.now()}}const r=commitBuild0();if(UNDO){const nt=[];for(const q of p0.tiles){const i=idx(q[0],q[1]);if((road[i]&&!UNDO.road[i])||(rail[i]&&!UNDO.rail[i]))nt.push(q)}chargeLandRep(nt)}if(UNDO&&UNDO.n!=liveObjs())UNDO=null;if(UNDO){const tc=new Uint8Array(ter.length);for(let i=0;i<ter.length;i++)if(ter[i]!=UNDO.ter[i]||road[i]!=UNDO.road[i]||rail[i]!=UNDO.rail[i])tc[i]=1;UNDO.tc=tc}if(UNDO)showUndo();return r}
 function showUndo(){const b=$('#undoBtn');b.hidden=false;clearTimeout(showUndo.t);showUndo.t=setTimeout(()=>{b.hidden=true},20000)}
 function doUndo(){if(!UNDO){$('#undoBtn').hidden=true;return}const U=UNDO;UNDO=null;ter.set(U.ter);road.set(U.road);roadc.set(U.roadc);rail.set(U.rail);G.money=U.money;G.fin=U.fin;G.sig=JSON.parse(U.sig);sigRebuild();netVer++;miniDirty=true;for(let i=0;i<U.ter.length;i++)if(U.tc&&U.tc[i])setPix(i);pixDirty=true;recomputeServe();for(const v of G.vehs)if(v.state=='move')plan(v,-1);$('#undoBtn').hidden=true;toast('↶ Letzter Bau rückgängig gemacht.')}
 function commitBuild0(){if(!preview)return;const p=preview;preview=null;
@@ -680,9 +699,9 @@ function placeAuth(x,y){const a=AUTHB[selAuth];const c=cityAt(x,y)||((q)=>q[0]&&
  if(!c){toast('Behörden nur in einer Stadt bauen.');return}
  if(c.auth.includes(a.id)){toast(`${c.name} hat schon ${a.n=='Polizei'?'eine':'ein(e)'} ${a.n}.`);return}
  if(!fits(x,y,2,2)){toast('Hier ist kein Platz für 2×2 Felder.');return}
- const ac=areaCost(x,y,2,2);if(!spend(a.cost+ac.l+ac.t,'bld'))return;addAuth(c,a,x,y);news(`${c.name}: ${a.n} gebaut ${a.e} – die Stadt wächst schneller.`)}
+ if(!landOk(x,y)){toast(`Dein Ansehen in ${cities[landCity(x,y)].name} ist unter 50 % – kein Landkauf.`);return}const ac=areaCost(x,y,2,2);if(!spend(a.cost+ac.l+ac.t,'bld'))return;addAuth(c,a,x,y);news(`${c.name}: ${a.n} gebaut ${a.e} – die Stadt wächst schneller.`)}
 function placeInd(x,y){const I=IND[selInd];if(!indFits(selInd,x,y,0)){toast(`Kein Platz (${I.w}×${I.h} freie Felder ohne Wasser nötig).`);return}
- const ac=areaCost(x,y,I.w,I.h);if(!spend(I.cost+ac.l+ac.t,'bld'))return;const id=addInd(selInd,x,y,indName(selInd,x,y));objs[id].own='me';G.st.forEach(s=>stCover(objs[s]));news(`${objs[id].name} gegründet ${I.e} – gehört dir, die Konkurrenz darf es nicht nutzen.${costNote(ac.l,ac.t)}`)}
+ if(ac0Block(x,y,I.w,I.h))return;const ac=areaCost(x,y,I.w,I.h);if(!spend(I.cost+ac.l+ac.t,'bld'))return;if(ac.l>0){const tl=[];for(let j=0;j<I.h;j++)for(let k=0;k<I.w;k++)tl.push([x+k,y+j]);chargeLandRep(tl)}const id=addInd(selInd,x,y,indName(selInd,x,y));objs[id].own='me';G.st.forEach(s=>stCover(objs[s]));news(`${objs[id].name} gegründet ${I.e} – gehört dir, die Konkurrenz darf es nicht nutzen.${costNote(ac.l,ac.t)}`)}
 
 /* ---------- Straßenbahn & U-Bahn (von der Stadt betrieben) ---------- */
 let TRAMT=null,UBT=new Set();
@@ -781,7 +800,8 @@ const ACH=[['veh1','Erstes Fahrzeug','🚌',()=>pv().length>=1],['train1','Erste
  ['tunnel','Erster Tunnel','⛰️',()=>!!G.stats.tunnel],['bridge','Erste Brücke','🌉',()=>!!G.stats.bridge],['sig10','10 Signale','🚦',()=>Object.keys(G.sig).length>=10],
  ['safe10','10 Jahre ohne Zugunglück','🛡️',()=>yrs()>=10&&!G.stats.crash],['y25','25 Jahre im Geschäft','🎂',()=>yrs()>=25],['beat','Doppelt so wertvoll wie die Konkurrenz','🏆',()=>compVal('ai')>0&&compVal('me')>=2*compVal('ai')]];
 function checkAch(){for(const[id,n,e,f]of ACH)if(!G.ach[id]&&f()){G.ach[id]=G.day;news(`🏆 Erfolg: ${e} ${n}!`)}}
-function buildAirport(x,y){if(year()<1930){toast('Flughäfen gibt es ab 1930.');return}if(!fits(x,y,4,2)){toast('Kein Platz – 4×2 freie Felder nötig.');return}const ac=areaCost(x,y,4,2);if(!spend(COST.air+ac.l+ac.t,'bld'))return;if(ac.l+ac.t)setTimeout(()=>toast('Flughafen'+costNote(ac.l,ac.t)),50);
+function ac0Block(x,y,w,h){for(let j=0;j<h;j++)for(let k=0;k<w;k++)if(landCost(x+k,y+j)>0&&!landOk(x+k,y+j)){toast(`Dein Ansehen in ${cities[landCity(x+k,y+j)].name} ist unter 50 % – kein Landkauf.`);return true}return false}
+function buildAirport(x,y){if(year()<1930){toast('Flughäfen gibt es ab 1930.');return}if(!fits(x,y,4,2)){toast('Kein Platz – 4×2 freie Felder nötig.');return}if(ac0Block(x,y,4,2))return;const ac=areaCost(x,y,4,2);if(!spend(COST.air+ac.l+ac.t,'bld'))return;if(ac.l+ac.t)setTimeout(()=>toast('Flughafen'+costNote(ac.l,ac.t)),50);
  const s={k:'s',t:'air',x,y,w:4,h:2,name:stName(x,y,'air'),wait:{},acc:{},sup:{},serve:{},pop:0,c:-1,inds:[]};const id=addObj(s);for(const t of stTiles(s)){occ[t]=id;if(ter[t]==2||ter[t]==4)ter[t]=0;setPix(t)}G.st.push(id);stCover(s);toast(`${s.name} eröffnet ✈️`);selObj=id}
 /* ---------- Speichern ---------- */
 function b64(u8){let s='';for(let i=0;i<u8.length;i+=8192)s+=String.fromCharCode.apply(null,u8.subarray(i,i+8192));return btoa(s)}
@@ -1105,9 +1125,14 @@ const row=(a,b)=>`<div class="row"><span>${a}</span><span>${b}</span></div>`;
 const bar=(r,col)=>`<div class="bar"><i style="width:${Math.round(Math.min(1,r)*100)}%;background:${col||(r>=.6?'var(--grn)':r>=.3?'var(--acc)':'var(--red)')}"></i></div>`;
 function jump(x,y){cx=x+.5;cy=y+.5;follow=-1;if(TW<28)TW=40}
 
+const RLN={deliv:'Anlieferungen',land:'Landkauf',exhaust:'Abgase',noise:'Lärm',clean:'E-Loks',park:'Parks',drift:'Normalisierung'};
+function repBlock(c){const me=Math.round(repOf(c,'me')),ai=Math.round(repOf(c,'ai'));const col=r=>r>=70?'var(--grn)':r>=50?'var(--acc)':'var(--red)';
+ const rl=(c.rl&&c.rl.me)||{};const why=Object.entries(rl).filter(([k,v])=>Math.abs(v)>=.05&&k!='drift').map(([k,v])=>`<span class="${v>0?'ok':'bad'}">${RLN[k]} ${v>0?'+':''}${v.toFixed(1)}</span>`).join(' · ');
+ return`<div class="sec"><h4>⭐ Ansehen<small>${me<50?'kein Landkauf':''}</small></h4>${row('Du',`<b style="color:${col(me)}">${me} %</b>`)}${bar(me/100,col(me))}${G.ai?row(esc(G.ai.name),`<b style="color:${col(ai)}">${ai} %</b>`)+bar(ai/100,col(ai)):''}${why?`<p class="mut" style="margin:6px 0 0">Letzter Monat: ${why}</p>`:''}<details class="tips"><summary>ℹ️ Wie funktioniert Ansehen?</summary><p>⬆️ Viele Anlieferungen in diese Stadt, E-Loks, Parks.</p><p>⬇️ Zu viel Land von dieser Stadt kaufen (ab 15 Feldern pro Jahr), Abgase von Dampf/Diesel, Lärm von Gleisen, Betrieben und Flughäfen nahe der Stadt.</p><p>Wirkung: mehr Fahrgäste und Post bei hohem Ansehen, bessere Bezahlung für Lieferungen (70–130 %), unter 50 % kein Landkauf. Gilt auch für die Konkurrenz.</p></details></div>`}
 function showCity(id){const c=cities[id];selObj=-1;openPanel(c.name,()=>{const st=stageOf(c.pop),nd=NEEDS[st];const blocked=nd.length&&c.sat<.35;
  let h=`<div class="big">${fmt(c.pop)} <span class="mut">Einwohner</span></div><div class="mut">${STAGE[st]}${st<4?` · nächste Stufe ab ${fmt([500,2000,6000,20000][st])}`:''}</div>`;
  h+=`<p class="${blocked?'bad':'ok'}">${blocked?'⚠️ Wächst kaum – es fehlen Lieferungen!':c.boost>0?'🚀 Wachstum gefördert ('+c.boost+' Tage)':'Wächst'}</p>`;
+ h+=repBlock(c);
  h+='<h3>Bedarf letzter Monat</h3>';if(!nd.length)h+='<p class="mut">Ein Dorf braucht noch keine Güter. Ab 500 Einwohnern braucht es Lebensmittel.</p>';
  for(const n of nd){const need=c.need[n]||Math.max(5,c.pop*NEEDF[n]),got=c.last[n]||0;h+=`<div style="margin:6px 0">${CARGO[n].e} ${CARGO[n].n}: ${fmt(got)} / ${fmt(need)} t${bar(got/need)}</div>`}
  if(st<4){const nx=NEEDS[st+1].filter(k=>!nd.includes(k));if(nx.length)h+=`<p class="mut">Ab ${fmt([500,2000,6000,20000][st])} Einwohnern zusätzlich: ${nx.map(k=>CARGO[k].e+' '+CARGO[k].n).join(', ')}</p>`}
@@ -1245,7 +1270,7 @@ function chartSvg(title,series,cols,names){const all=series.flat();let mn=Math.m
  const last=series.map((sr,k)=>`<span style="color:${cols[k]}">${names?names[k]+': ':''}${fmt(sr[sr.length-1])}</span>`).join(' · ');
  return`<div class="sec"><h4>${title}</h4><svg viewBox="0 0 ${W2} ${H2}" preserveAspectRatio="none" style="width:100%;height:90px;display:block">${g}</svg><p class="mut" style="margin:4px 0 0">${last}</p></div>`}
 function showOverview(tab){ovTab=tab||ovTab;selObj=-1;openPanel('Übersicht',()=>{let h='<div class="tabs">'+[['cities','Städte'],['vehs','Fahrzeuge'],['inds','Betriebe'],['rep','Bericht'],['mkt','Markt'],['stat','Statistik'],['subs','Aufträge'],['fin','Finanzen'],['rank','Rangliste'],['ach','Erfolge'],['news','Nachrichten']].map(([k,n])=>`<button class="${k==ovTab?'on':''}" data-a="ov" data-v="${k}">${n}</button>`).join('')+'</div>';
- if(ovTab=='cities')h+='<div class="list">'+cities.slice().sort((a,b)=>b.pop-a.pop).map(c=>{const nd=NEEDS[stageOf(c.pop)];const bl=nd.length&&c.sat<.35;return`<button data-a="oc" data-v="${c.id}"><span>${esc(c.name)} <span class="mut">${STAGE[stageOf(c.pop)]}</span></span><span>${fmt(c.pop)} ${bl?'<span class="bad">⚠️</span>':''}</span></button>`}).join('')+'</div>';
+ if(ovTab=='cities')h+='<div class="list">'+cities.slice().sort((a,b)=>b.pop-a.pop).map(c=>{const nd=NEEDS[stageOf(c.pop)];const bl=nd.length&&c.sat<.35;return`<button data-a="oc" data-v="${c.id}"><span>${esc(c.name)} <span class="mut">${STAGE[stageOf(c.pop)]}</span></span><span>${fmt(c.pop)} ${bl?'<span class="bad">⚠️</span>':''} <span class="${repOf(c,'me')<50?'bad':repOf(c,'me')>=70?'ok':'mut'}">⭐${Math.round(repOf(c,'me'))}%</span></span></button>`}).join('')+'</div>';
  else if(ovTab=='vehs'){const mv=pv();for(const net of ['road','rail','water','air']){const vs=mv.filter(v=>VMB[v.m].net==net);if(!vs.length)continue;const sc=vs.reduce((a,v)=>a+servCost(v),0),rc=vs.reduce((a,v)=>a+(renewCost(v)??0),0),rn=vs.filter(v=>renewCost(v)!=null).length,old=vs.filter(v=>age(v)>MAXAGE[net]).length;
    h+=`<h3>${NETN[net]} · ${vs.length} Fahrzeuge${old?` · <span class="bad">${old} veraltet</span>`:''}</h3><div class="acts" style="margin-top:0"><button data-a="bulk" data-v="serv:${net}">🔧 Alle warten (${eur(sc)})</button><button data-a="bulk" data-v="renew:${net}" ${rn?'':'disabled'}>⬆️ ${rn} erneuern (${eur(rc)})</button></div>`}
   const VI=v=>{const M=VMB[v.m];return M.net=='rail'?'🚆':M.net=='water'?'🚢':M.net=='air'?'✈️':M.cargo.includes('pax')?'🚌':M.cargo.includes('mail')?'📮':'🚚'};const rn=v=>v.route.map(id=>objs[id]?.name||'?').join(' → ');
@@ -1291,6 +1316,7 @@ ACT.mquit=()=>{save(G.slot,true);G=null;closePanel();showStart()};
 function showHelp(){openPanel("So geht's",()=>`<p><b>Ziel:</b> Lass die Städte groß werden und verdiene Geld mit Transport.</p>
 <h3>Städte</h3><p>Städte wachsen von selbst. Ab <b>500</b> Einwohnern brauchen sie 🍞 Lebensmittel, ab <b>2.000</b> zusätzlich 🧱 Baustoffe, ab <b>6.000</b> 📦 Waren. Fehlen die Lieferungen, wächst die Stadt kaum noch. Behörden entstehen automatisch; du kannst sie früher bauen. Wohnzonen zeigen der Stadt, wo sie bauen soll.</p>
 <h3>Lieferketten</h3><p>🌾 Bauernhof → 🥫 Lebensmittelfabrik → Stadt<br>🌲 Forstbetrieb → 🪚 Sägewerk → Stadt<br>⛏️ Erz + ⚫ Kohle → 🏭 Stahlwerk → ⚙️ Fabrik → Stadt<br>⚫ Kohle → ⚡ Kraftwerk</p>
+<h3>Neu in v3.1: Ansehen</h3><p>Jede Firma hat in jeder Stadt ein Ansehen (Stadt antippen). Viele Anlieferungen heben es, zu viel Landkauf, Abgase und Lärm senken es. Unter 50 % kannst du dort kein Land mehr kaufen. Hohes Ansehen bringt mehr Fahrgäste und bessere Bezahlung – das gilt auch für die Konkurrenz.</p>
 <h3>Neu in v3.0</h3><p>Schwierigkeit und Sandkasten beim Start · Weltmarktpreise, Krisen und Booms (Übersicht → Markt) · Monatsbericht mit Top/Flop-Linien · Statistik mit Diagrammen und Firmenwert gegen die Konkurrenz · Steuern, Kreditrating, Versicherung · Erfindungen werden 2 Jahre vorher angekündigt · Voll laden, Linie umgekehrt kaufen · ↶ Rückgängig nach dem Bauen · 📸 Bildschirmfoto im Menü.</p>
 <h3>Neu in v2.9</h3><p>Die Stufe eines Betriebs siehst du an den Symbolen (Kraftwerk Stufe III = ⚡⚡⚡) und am Gebäude: Mit jeder Stufe kommt ein Anbau dazu. Neue Betriebe werden Monate vorher als 🚧 Baustelle angekündigt. Handy: Pause und Tempo als zwei große Knöpfe.</p>
 <h3>Neu in v2.8</h3><p>Betriebe auf Stufe I, bei denen 3 Jahre lang nichts abgeholt oder angeliefert wird, schließen (Warnung nach 2½ Jahren). Dafür eröffnet woanders ein neuer Betrieb derselben Art.</p>
