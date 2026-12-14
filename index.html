@@ -48,7 +48,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#0f1720;bor
 <div id="toasts"></div>
 <div id="hint"></div>
 <div id="bbar" hidden><span id="btxt"></span><button id="bok" class="pri"></button><button id="bx" aria-label="Abbrechen">✕</button></div>
-<div id="ver">v3.3.2</div>
+<div id="ver">v3.3.3</div>
 
 <style>
 #panel{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 54px);width:360px;max-height:calc(100% - 150px);background:var(--pan);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;z-index:4;box-shadow:0 10px 30px #0008}
@@ -682,7 +682,7 @@ function costNote(l,t){const a=[];if(l)a.push('Land '+eur(l));if(t)a.push('Bäum
 function effLay(){if(LAYT[tool])return tool;if(VIEW==1)return tool=='rail'?'brR':tool=='road'?'brS':null;if(VIEW==-1)return tool=='rail'?'tuR':tool=='road'?'tuS':null;return null}
 const BRIDGE_ROAD=[1,3];
 function layPreview(a,b){const[k,net]=LAYT[effLay()];let[ax,ay]=a,[bx,by]=b;if(Math.abs(bx-ax)>=Math.abs(by-ay))by=ay;else bx=ax;const n=Math.max(Math.abs(bx-ax),Math.abs(by-ay));const sx=Math.sign(bx-ax),sy=Math.sign(by-ay);const T=[];for(let j=0;j<=n;j++)T.push([ax+sx*j,ay+sy*j]);
- const L=k=='b'?1:2;let cost=0,why='';const A=layArr(net,L),O=layArr(net=='rail'?'road':'rail',L);
+ const L=k=='b'?1:2;let cost=0,why='';const A=layArr(net,L),O=layArr(net=='rail'?'road':'rail',L);{const gnd=i=>net=='rail'?rail[i]:road[i];if(T.length>1&&gnd(idx(T[0][0],T[0][1]))&&!A[idx(T[0][0],T[0][1])])T.shift();if(T.length>1&&gnd(idx(T[T.length-1][0],T[T.length-1][1]))&&!A[idx(T[T.length-1][0],T[T.length-1][1])])T.pop()}
  if(net=='road'&&!BRIDGE_ROAD.includes(selRoad)){why=`${RT[selRoad].n} geht nicht als ${k=='b'?'Brücke':'Tunnel'} – wähle Straße oder Hauptstraße`;return{tiles:T.map(t=>[t[0],t[1],false]),cost:0,lay:{k,net,L},why}}
  const tiles=T.map(([x,y])=>{if(!inb(x,y))return[x,y,false];const i=idx(x,y);let ok=true;if(O[i])ok=false,why='Hier liegt schon eine andere Ebene';
   if(k=='b'){if(ter[i]==5)ok=false,why='Über Berge geht nur ein Tunnel';if(occ[i]>=0)ok=false,why='Brücken nicht über Gebäude'}
@@ -1191,7 +1191,12 @@ let lastSp=1;const SPL=['❚❚','1×','2×','4×'];
 function setSpeed(s){G.speed=s;if(s>0)lastSp=s;document.querySelectorAll('#spd button').forEach(b=>b.classList.toggle('on',+b.dataset.s==s));const pp=$('#ppBtn'),cy=$('#cycBtn');if(pp){pp.textContent=s?'❚❚':'▶';pp.classList.toggle('on',s==0);cy.textContent=SPL[s?s:lastSp];cy.classList.toggle('on',s>0)}}
 $('#undoBtn').addEventListener('click',doUndo);
 const VNAME={1:'🌉 Brücken',0:'Boden','-1':'🚇 Tunnel'};
-function setView(v){VIEW=Math.max(-1,Math.min(1,v));if(typeof preview!='undefined'&&preview&&!preview.lay!=!effLay())preview=null;if(G&&(tool=='rail'||tool=='road')){const w=tool=='rail'?'Gleis':'Straße';$('#hint').textContent=VIEW==1?`🌉 Brücken-Ebene: ${w} ziehen baut eine Brücke – Anfang und Ende an Land, gerade, über Wasser, Straßen und Gleise.`:VIEW==-1?`🚇 Tunnel-Ebene: ${w} ziehen baut einen Tunnel – gerade, unter Bergen und Häusern durch.`:HINT[tool]}$('#layL').textContent=VNAME[VIEW];$('#layW').classList.toggle('on',VIEW!=0);$('#layUp').disabled=VIEW>=1;$('#layDn').disabled=VIEW<=-1}
+function setView(v){const nv=Math.max(-1,Math.min(1,v));
+ // Ebenenwechsel mitten im Bauen: bisherigen Teil bauen und am Ende auf der neuen Ebene weitermachen
+ if(G&&nv!=VIEW&&(tool=='rail'||tool=='road')&&preview&&preview.tiles&&preview.tiles.length>1&&preview.tiles.every(t=>t[2])){const end=preview.tiles[preview.tiles.length-1];const before=G.money;commitBuild();preview=null;if(G.money<before){VIEW=nv;if(bstep)bstep={stage:2,a:[end[0],end[1]]};if(drag&&drag.type=='build')drag.t0=[end[0],end[1]];setTimeout(updBar,0)}}
+ else if(G&&nv!=VIEW&&preview&&preview.tiles&&preview.tiles.length>1&&!preview.tiles.every(t=>t[2])){toast(preview.why||'Rote Felder gehen nicht – erst einen gültigen Abschnitt ziehen.')}
+ else if(nv!=VIEW&&bstep&&bstep.a&&(tool=='rail'||tool=='road')){/* nur Startpunkt gewählt: bleibt erhalten */}
+ VIEW=nv;if(typeof preview!='undefined'&&preview&&!preview.lay!=!effLay())preview=null;if(G&&(tool=='rail'||tool=='road')){const w=tool=='rail'?'Gleis':'Straße';$('#hint').textContent=VIEW==1?`🌉 Brücken-Ebene: ${w} ziehen baut eine Brücke – Anfang und Ende an Land, gerade, über Wasser, Straßen und Gleise.`:VIEW==-1?`🚇 Tunnel-Ebene: ${w} ziehen baut einen Tunnel – gerade, unter Bergen und Häusern durch.`:HINT[tool]}$('#layL').textContent=VNAME[VIEW];$('#layW').classList.toggle('on',VIEW!=0);$('#layUp').disabled=VIEW>=1;$('#layDn').disabled=VIEW<=-1}
 const layToast=()=>toast('Ebene: '+VNAME[VIEW]+((tool=='rail'||tool=='road')&&VIEW?` – ${tool=='rail'?'Gleis':'Straße'} baut jetzt ${VIEW>0?'eine Brücke':'einen Tunnel'}`:''));
 $('#layUp').addEventListener('click',()=>{setView(VIEW+1);layToast()});$('#layDn').addEventListener('click',()=>{setView(VIEW-1);layToast()});
 addEventListener('keydown',e=>{if(!G||e.target.closest&&e.target.closest('input,textarea'))return;if(e.key=='PageUp'){e.preventDefault();setView(VIEW+1);layToast()}else if(e.key=='PageDown'){e.preventDefault();setView(VIEW-1);layToast()}});
