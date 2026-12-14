@@ -48,7 +48,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#0f1720;bor
 <div id="toasts"></div>
 <div id="hint"></div>
 <div id="bbar" hidden><span id="btxt"></span><button id="bok" class="pri"></button><button id="bx" aria-label="Abbrechen">✕</button></div>
-<div id="ver">v3.3.3</div>
+<div id="ver">v3.4</div>
 
 <style>
 #panel{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 54px);width:360px;max-height:calc(100% - 150px);background:var(--pan);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;z-index:4;box-shadow:0 10px 30px #0008}
@@ -359,7 +359,7 @@ function initPix(){gCan=document.createElement('canvas');gCan.width=gCan.height=
 /* ---------- Städte ---------- */
 function cityName(){for(let t=0;t<60;t++){const n=NA1[ri(0,NA1.length-1)]+NA2[ri(0,NA2.length-1)];if(!cities.some(c=>c.name==n))return n}return 'Stadt '+(cities.length+1)}
 function setRoad(i){road[i]=1;if(ter[i]==2||ter[i]==4)ter[i]=0;setPix(i)}
-function addHouse(c,x,y,l,z){z=z||0;const i=idx(x,y);const o={k:'h',x,y,c:c.id,l,v:ri(0,9)};if(z)o.z=z;const id=addObj(o);occ[i]=id;if(ter[i]==2||ter[i]==4)ter[i]=0;c.houses.push(id);if(z)c.jobs=(c.jobs||0)+CAP[l];else c.pop+=CAP[l];setPix(i)}
+function addHouse(c,x,y,l,z){z=z||0;const i=idx(x,y);const o={k:'h',x,y,c:c.id,l,v:ri(0,9),y0:G&&G.day!=null?year():1900};if(z)o.z=z;const id=addObj(o);occ[i]=id;if(ter[i]==2||ter[i]==4)ter[i]=0;c.houses.push(id);if(z)c.jobs=(c.jobs||0)+CAP[l];else c.pop+=CAP[l];setPix(i)}
 function placeHouse(c,r){
  if(c.zl&&c.zl.length)for(let t=0;t<12;t++){const i=c.zl[ri(0,c.zl.length-1)],x=i%N,y=(i/N)|0;if(zone[i]&&freeT(x,y)&&adjRoad(x,y)){addHouse(c,x,y,1,zone[i]-1);return true}}
  for(let t=0;t<40;t++){const x=Math.round(c.x+(R()+R()-1)*r),y=Math.round(c.y+(R()+R()-1)*r);if(freeT(x,y)&&adjRoad(x,y)){addHouse(c,x,y,1,c.pop>=800&&R()<.1&&Math.hypot(x-c.x,y-c.y)<r*.5?1:0);return true}}
@@ -375,7 +375,7 @@ function extendRoad(c,r){
  return false}
 function upgradeHouse(c){const maxL=c.pop>=15000?5:c.pop>=5000?4:c.pop>=1500?3:c.pop>=150?2:1;const r=cRad(c);
  for(let t=0;t<10;t++){if(!c.houses.length)return false;const o=objs[c.houses[ri(0,c.houses.length-1)]];if(!o||o.l>=maxL)continue;
-  const d=Math.hypot(o.x-c.x,o.y-c.y)/r;if(R()<1-d*.75){const dd=CAP[o.l+1]-CAP[o.l];if(o.z)c.jobs=(c.jobs||0)+dd;else c.pop+=dd;o.l++;setPix(idx(o.x,o.y));return true}}
+  const d=Math.hypot(o.x-c.x,o.y-c.y)/r;if(R()<1-d*.75){const dd=CAP[o.l+1]-CAP[o.l];if(o.z)c.jobs=(c.jobs||0)+dd;else c.pop+=dd;o.l++;o.y0=year();setPix(idx(o.x,o.y));return true}}
  return false}
 function growCity(c,up){const r=cRad(c),a=R();
  if(a<.22){if(!extendRoad(c,r))placeHouse(c,r)}
@@ -644,7 +644,8 @@ function monthTick(){
  run=Math.round(run*(MC[G.mode]||1));const it=G.loan*rateOf()/12;let ins=0;if(G.ins)ins=Math.round(fleetVal()*.004);G.fin.ins=(G.fin.ins||0)+ins;G.money-=run+it+ins;G.fin.run+=run;G.fin.int+=it;
  if(G.money<-100000&&G.loan>=750000)news('Achtung: Kasse tief im Minus! Verkaufe Fahrzeuge ohne Gewinn.');
  refreshZones();save(G.slot,true)}
-function yearTick(){for(const v of G.vehs){v.profL=v.profY;v.profY=0}G.finL=G.fin;G.fin=fin0();G.incPrev=0;
+function renewHouses(){const y=year();for(const o of objs){if(!o||o.k!='h'||o.z)continue;const age=y-(o.y0||1900);if(age>45&&R()<.05+(age-45)*.002)o.y0=y}}
+function yearTick(){renewHouses();for(const v of G.vehs){v.profL=v.profY;v.profY=0}G.finL=G.fin;G.fin=fin0();G.incPrev=0;
  {const l=G.finL,pr=l.inc-(l.run+l.bld+l.veh+l.int+(l.ins||0));const t=pr>0?Math.round(pr*(TAX[G.mode]??.2)):0;l.tax=t;if(t){G.money-=t;news(`🧾 Steuern für ${year()-1}: ${eur(t)} (${Math.round((TAX[G.mode]??.2)*100)} % vom Gewinn)`)}}
  for(const m of VM)if(!m.hidden&&m.from==year()+2)news(`🔬 Erfindung angekündigt: ${m.n} kommt ${m.from} (${m.spd} Felder/Tag).`);
  for(const m of VM)if(!m.hidden&&m.from==year())news(`🆕 Neu ab heute: ${m.n} kann gekauft werden!`);G.hist.push({y:year()-1,inc:G.finL.inc,cost:G.finL.run+G.finL.bld+G.finL.veh+G.finL.int});if(G.hist.length>12)G.hist.shift();
@@ -873,8 +874,8 @@ function b64(u8){let s='';for(let i=0;i<u8.length;i+=8192)s+=String.fromCharCode
 function ub64(s){const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
 function rle(a){const o=[];let i=0;while(i<a.length){const v=a[i];let n=1;while(i+n<a.length&&a[i+n]==v&&n<255)n++;o.push(v,n);i+=n}return b64(new Uint8Array(o))}
 function unrle(s,n){const u=ub64(s),a=new Uint8Array(n);let p=0;for(let i=0;i<u.length;i+=2){a.fill(u[i],p,p+u[i+1]);p+=u[i+1]}return a}
-function serialize(){const hs=[],os=[];objs.forEach((o,id)=>{if(!o)return;if(o.k=='h')hs.push(id,o.x,o.y,o.c,o.l,o.v,o.z||0);else os.push([id,o])});
- return{v:5,sw:G.sw||{},dep:G.dep||[],lm:{r1:rle(LR[1]),r2:rle(LR[2]),d1:rle(LD[1]),d2:rle(LD[2])},mode:G.mode||'normal',mkt:G.mkt||{},mktL:G.mktL||{},econ:G.econ||1,econT:G.econT||'',econEnd:G.econEnd||0,mh:G.mh||[],rep:G.rep||[],ins:!!G.ins,incPrev:G.incPrev||0,plans:G.plans||[],auc:G.auc||[],sig:G.sig,ai:G.ai,ach:G.ach,stats:G.stats,set:G.set,subs:G.subs,hist:G.hist,tod:TOD,N,seed:G.seed,y0:G.y0,day:G.day,money:G.money,loan:G.loan,fin:G.fin,finL:G.finL,nv:G.nv,speed:G.speed,news:G.news.slice(0,20),zones:G.zones,
+function serialize(){const hs=[],os=[];objs.forEach((o,id)=>{if(!o)return;if(o.k=='h')hs.push(id,o.x,o.y,o.c,o.l,o.v,o.z||0,o.y0||1900);else os.push([id,o])});
+ return{v:5,hsS:8,sw:G.sw||{},dep:G.dep||[],lm:{r1:rle(LR[1]),r2:rle(LR[2]),d1:rle(LD[1]),d2:rle(LD[2])},mode:G.mode||'normal',mkt:G.mkt||{},mktL:G.mktL||{},econ:G.econ||1,econT:G.econT||'',econEnd:G.econEnd||0,mh:G.mh||[],rep:G.rep||[],ins:!!G.ins,incPrev:G.incPrev||0,plans:G.plans||[],auc:G.auc||[],sig:G.sig,ai:G.ai,ach:G.ach,stats:G.stats,set:G.set,subs:G.subs,hist:G.hist,tod:TOD,N,seed:G.seed,y0:G.y0,day:G.day,money:G.money,loan:G.loan,fin:G.fin,finL:G.finL,nv:G.nv,speed:G.speed,news:G.news.slice(0,20),zones:G.zones,
   ter:rle(ter),road:rle(road),roadc:rle(roadc),rail:rle(rail),zone:rle(zone),shd:b64(shd),olen:objs.length,hs,os,
   cities:cities.map(c=>Object.assign({},c,{houses:undefined,zl:undefined})),
   vehs:G.vehs.map(v=>Object.assign({},v,{path:undefined,hist:undefined,pi:0,prog:0,state:v.state=='move'?'load':v.state,wait:.2})),inds:G.inds,st:G.st,cam:[cx,cy,TW]}}
@@ -884,7 +885,7 @@ function save(slot,auto){if(!G)return;try{const d=serialize();localStorage.setIt
 function load(slot){let d;try{d=JSON.parse(localStorage.getItem('uev_s'+slot))}catch(e){d=null}if(!d){toast('Kein Spielstand gefunden.');return false}
  N=d.N;const NN=N*N;gData=null;ter=unrle(d.ter,NN);road=unrle(d.road,NN);roadc=d.roadc?unrle(d.roadc,NN):null;rail=unrle(d.rail,NN);zone=unrle(d.zone,NN);shd=ub64(d.shd);occ=new Int32Array(NN).fill(-1);
  objs=new Array(d.olen).fill(null);cities=d.cities.map(c=>Object.assign(c,{houses:[],zl:[]}));
- const HS=d.v>=3?7:6;for(let i=0;i<d.hs.length;i+=HS){const[id,x,y,c,l,v,z]=d.hs.slice(i,i+HS);const o={k:'h',x,y,c,l,v};if(z)o.z=z;objs[id]=o;occ[idx(x,y)]=id;cities[c].houses.push(id)}
+ const HS=d.hsS||(d.v>=3?7:6);for(let i=0;i<d.hs.length;i+=HS){const[id,x,y,c,l,v,z,y0]=d.hs.slice(i,i+HS);const o={k:'h',x,y,c,l,v,y0:y0||(d.y0||1900)};if(z)o.z=z;objs[id]=o;occ[idx(x,y)]=id;cities[c].houses.push(id)}
  for(const c of cities){c.jobs=0;for(const h of c.houses){const o=objs[h];if(o.z)c.jobs+=CAP[o.l]}}
  for(const[id,o]of d.os){objs[id]=o;if(o.tiles){o.tiles.forEach(t=>occ[t]=id);continue}const w=o.w||1,h=o.h||1;for(let j=0;j<h;j++)for(let k=0;k<w;k++)occ[idx(o.x+k,o.y+j)]=id}
  G={v:3,sw:d.sw||{},dep:d.dep||[],lay:d.lay||[],mode:d.mode||'normal',mkt:d.mkt||{},mktL:d.mktL||{},econ:d.econ||1,econT:d.econT||'',econEnd:d.econEnd||0,mh:d.mh||[],rep:d.rep||[],ins:!!d.ins,incPrev:d.incPrev||0,plans:d.plans||[],auc:d.auc||[],sig:d.sig||{},ai:d.ai||aiNew(),ach:d.ach||{},stats:Object.assign({crash:0,subs:0,wish:0},d.stats),set:Object.assign({dn:true,sea:true,cl:true,acc:true,ar:false},d.set),subs:d.subs||[],hist:d.hist||[],N,seed:d.seed,y0:d.y0,day:d.day,money:d.money,loan:d.loan,fin:d.fin,finL:d.finL,cities,inds:d.inds,st:d.st,vehs:[],news:d.news||[],nv:d.nv,speed:d.speed??1,slot,zones:d.zones||[]};
@@ -919,7 +920,22 @@ function windows(b,floors,cols,k,lit,noreg){if(!lit&&!noreg&&NIGHT>.05)LIGHTS.pu
   const a=[P0[0]+(P1[0]-P0[0])*u0,P0[1]+(P1[1]-P0[1])*u0],e=[P0[0]+(P1[0]-P0[0])*u1,P0[1]+(P1[1]-P0[1])*u1];
   ctx.beginPath();ctx.moveTo(a[0],a[1]-v0);ctx.lineTo(e[0],e[1]-v0);ctx.lineTo(e[0],e[1]-v1);ctx.lineTo(a[0],a[1]-v1);ctx.fill()}}
 const HPAL=[['#e6e1d8','#4a4c50'],['#d8cdb8','#8e4a38'],['#c9c4ba','#3e4044'],['#a8634a','#5a5a5e'],['#e2d6ae','#7a4a3a'],['#ece8e0','#9a5440'],['#bfb6a6','#4f4f54'],['#d4c8b4','#6e4a3a'],['#e8e2d2','#5c5f63'],['#b9735a','#3e4044']];
-function drawHouse(o,k){if(o.z==1){const l=o.l,ht=[0,14,22,36,60,100][l]*k;const b=box(o.x+.1,o.y+.1,.8,.8,ht,o.v&1?'#a9b8c4':'#bcc4c8','#8a9298');if(TW>=30)windows(b,l+1,3,k,false);box(o.x+.08,o.y+.08,.84,.84,2*k,['#c0392b','#2e86c1','#27ae60'][o.v%3],null,6*k,true);return}
+const SMALLTOWN=4000;const ERA=o=>{const y=o.y0||1900;return y<1930?0:y<2000?1:2};const BIGCITY=12000;
+function fLines(x,y,w,d,h,rows,cols,col,lwd,diag){ctx.strokeStyle=col;ctx.lineWidth=lwd;ctx.beginPath();for(let r=0;r<=rows;r++){const z=h*r/rows;const a=up(W2S(x,y+d),z),b=up(W2S(x+w,y+d),z),c=up(W2S(x+w,y),z);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.lineTo(c[0],c[1])}
+ for(let c2=0;c2<=cols;c2++){const u=c2/cols;let a=W2S(x+w*u,y+d),b=up(a,h);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);a=W2S(x+w,y+d-d*u);b=up(a,h);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1])}
+ if(diag)for(let r=0;r<rows;r++){const z0=h*r/rows,z1=h*(r+1)/rows;let a=up(W2S(x,y+d),z1),b=up(W2S(x+w/cols,y+d),z0);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);a=up(W2S(x+w,y+d/cols),z0);b=up(W2S(x+w,y),z1);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1])}ctx.stroke()}
+const GLASS=['#8fa3b5','#a5b4c0','#6f879c','#c2c9cf','#7fa7c4','#9bbbd3'];
+function glassBox(o,k,x,y,w,d,ht,col){const b=box(x,y,w,d,ht,col,sh(col,.7));if(TW>=26){const fl=Math.max(2,Math.round(ht/(9*k)));fLines(x,y,w,d,ht,fl,4,'rgba(255,255,255,.38)',1,false)}if(NIGHT>.05&&TW>=24)windows(b,Math.max(2,Math.round(ht/(14*k))),3,k,false);box(x+w*.3,y+d*.3,w*.3,d*.3,4*k,'#cfd5da',null,ht);return b}
+function drawHouse(o,k){if(!o.z){const e=ERA(o),cc=cities[o.c],big=cc&&cc.pop>=BIGCITY,core=cc&&Math.hypot(o.x-cc.x,o.y-cc.y)<cRad(cc)*(big?.6:.4);
+  if(big&&core&&o.l>=3){const ht=[0,0,0,70,130,210][o.l]*k*(.8+(o.v%5)*.1);glassBox(o,k,o.x+.1,o.y+.1,.8,.8,ht,GLASS[o.v%4]);return}
+  if(e==2&&cc&&cc.pop<SMALLTOWN&&o.l<=3){const l=o.l,ins=l==3?.1:.15,ht=[0,15,20,30][l]*k;if(TW>=28)diamond(o.x+.02,o.y+.02,'rgba(127,193,96,.55)');const wall=o.v&1?'#f6f1e6':'#f0e8d6';const w=1-2*ins;
+   const b=box(o.x+ins,o.y+ins,w,w*.86,ht,wall,sh(wall,.84));if(TW>=34)windows(b,l==3?2:1,3,k,false);roof(b,o.v%3==0?'#4f5a61':'#5e6b72',o.v&1,(l==3?10:11)*k);
+   const ph=ht*.55,py=o.y+ins+w*.86;box(o.x+ins,py,w,.16,2*k,'#ece6d8',null,ph);if(TW>=26){ctx.strokeStyle='#ffffff';ctx.lineWidth=Math.max(1.5,TW*.04);ctx.beginPath();for(let i=0;i<4;i++){const a=W2S(o.x+ins+w*(i+.5)/4,py+.14),b2=up(a,ph);ctx.moveTo(a[0],a[1]);ctx.lineTo(b2[0],b2[1])}ctx.stroke()}return}
+  if(e==2){const l=o.l,ht=[0,16,24,40,80,150][l]*k;const col=GLASS[(o.v+2)%GLASS.length];if(l<=2){const col=['#5f84a3','#6d94b3','#557a99','#4f7390'][o.v%4];const b=box(o.x+.16,o.y+.16,.68,.68,ht,o.v&1?'#eef1f3':'#dfe4e8');box(o.x+.16,o.y+.5,.68,.34,ht*.98,col,sh(col,.7));if(TW>=34)fLines(o.x+.16,o.y+.5,.68,.34,ht,2,3,'rgba(255,255,255,.45)',1,false);box(o.x+.14,o.y+.14,.72,.72,2*k,'#c9ced3',null,ht);if(TW>=28){diamond(o.x+.04,o.y+.04,'rgba(128,150,84,.45)')}return}glassBox(o,k,o.x+.1,o.y+.1,.8,.8,ht,col);return}
+  if(e==0){const l=o.l;if(l<=3){const ins=l==3?.1:.17,ht=[0,13,18,30][l]*k;if(TW>=28&&l<=2&&hash2(o.x,o.y,5)>.4)diamond(o.x+.04,o.y+.04,'rgba(128,150,84,.5)');const wall=o.v%3==0?'#efe3cc':'#f4ecdc';const b=box(o.x+ins,o.y+ins,1-2*ins,1-2*ins,ht,wall,sh(wall,.82));if(TW>=30)fLines(o.x+ins,o.y+ins,1-2*ins,1-2*ins,ht,l==3?3:2,3,'#4a2d1f',Math.max(1,TW*.028),true);roof(b,SEA==0?'#e2e6ea':(o.v&1?'#6b3a2a':'#7b4330'),o.v&1,(l==3?14:15)*k);if(NIGHT>.1&&TW>=24)windows(b,l==3?2:1,2,k,false);return}
+   const ht=(l==4?44:64)*k;const wall=o.v&1?'#e3d2b6':'#d8c7a8';const b=box(o.x+.1,o.y+.1,.8,.8,ht,wall,sh(wall,.8));if(TW>=34){windows(b,l==4?4:6,3,k,false);fLines(o.x+.1,o.y+.1,.8,.8,ht,1,1,'rgba(90,70,50,.35)',1)}roof(b,'#55606b',o.v&1,14*k);return}}
+ return drawHouse0(o,k)}
+function drawHouse0(o,k){if(o.z==1){const l=o.l,ht=[0,14,22,36,60,100][l]*k;const b=box(o.x+.1,o.y+.1,.8,.8,ht,o.v&1?'#a9b8c4':'#bcc4c8','#8a9298');if(TW>=30)windows(b,l+1,3,k,false);box(o.x+.08,o.y+.08,.84,.84,2*k,['#c0392b','#2e86c1','#27ae60'][o.v%3],null,6*k,true);return}
  if(o.z==2){const l=o.l;const b=box(o.x+.08,o.y+.12,.84,.76,(10+l*3)*k,'#a8a49c');roof(b,SEA==0?'#e2e6ea':'#77797a',0,6*k);if(l>=2)box(o.x+.72,o.y+.16,.12,.12,(28+l*4)*k,'#8a7060');return}
  const l=o.l,P0=HPAL[o.v%HPAL.length],cc=cities[o.c],core=cc&&l>=3&&Math.hypot(o.x-cc.x,o.y-cc.y)<cRad(cc)*.4;const P=[core?'#b5babd':P0[0],SEA==0?'#e2e6ea':P0[1]];
  if(l<=3){const ins=l==3?.1:.17,ht=[0,12,16,28][l]*k;if(TW>=28&&l<=2){const g=W2S(o.x+.5,o.y+.5);if(hash2(o.x,o.y,5)>.5){ctx.fillStyle='rgba(120,140,80,.45)';diamond(o.x+.04,o.y+.04,'rgba(128,150,84,.5)')}}
@@ -1426,6 +1442,7 @@ ACT.mquit=()=>{save(G.slot,true);G=null;closePanel();showStart()};
 function showHelp(){openPanel("So geht's",()=>`<p><b>Ziel:</b> Lass die Städte groß werden und verdiene Geld mit Transport.</p>
 <h3>Städte</h3><p>Städte wachsen von selbst. Ab <b>500</b> Einwohnern brauchen sie 🍞 Lebensmittel, ab <b>2.000</b> zusätzlich 🧱 Baustoffe, ab <b>6.000</b> 📦 Waren. Fehlen die Lieferungen, wächst die Stadt kaum noch. Behörden entstehen automatisch; du kannst sie früher bauen. Wohnzonen zeigen der Stadt, wo sie bauen soll.</p>
 <h3>Lieferketten</h3><p>🌾 Bauernhof → 🥫 Lebensmittelfabrik → Stadt<br>🌲 Forstbetrieb → 🪚 Sägewerk → Stadt<br>⛏️ Erz + ⚫ Kohle → 🏭 Stahlwerk → ⚙️ Fabrik → Stadt<br>⚫ Kohle → ⚡ Kraftwerk</p>
+<h3>Neu in v3.4: Städte wandeln sich</h3><p>Häuser sehen aus wie zu ihrer Bauzeit: bis 1930 Fachwerk, bis 2000 Putz und Ziegel, danach in Kleinstädten (unter 4.000 Einwohnern) weiße Häuser mit Veranda, in größeren Städten Glas und Flachdach. Alte Häuser werden nach und nach neu gebaut. Großstädte ab 12.000 Einwohnern bekommen im Zentrum Hochhäuser.</p>
 <h3>Neu in v3.3: Bahn-Technik</h3><p>🚂🚂 Doppeltraktion (bis 16 Wagen, schnell am Berg) · Bahnsteig pro Halt wählen · 📏 Warnung, wenn der Zug länger als der Bahnsteig ist · Takt: Abfahrt alle X Tage · 🔀 Weichen stellen · 🏚️ Depots mit automatischer Wartung · Wagentypen · Bahnhofsgebäude wachsen mit dem Verkehr. Kopfbahnhöfe gehen schon immer: Züge wenden am Ende.</p>
 <h3>Neu in v3.2: Brücken & Tunnel</h3><p>Unter Gleis und Straße: 🌉 Brücke und 🚇 Tunnel gerade ziehen – über Wasser, Straßen und Gleise oder unter Bergen, Häusern und Gleisen durch. Danach beide Enden anschließen. Mit ▲▼ rechts (oder Bild↑/Bild↓) schaltest du die Ebene um: Brücken, Boden, Tunnel. Schwere Züge mit vielen Wagen werden an Steigungen langsamer.</p>
 <h3>Neu in v3.1: Ansehen</h3><p>Jede Firma hat in jeder Stadt ein Ansehen (Stadt antippen). Viele Anlieferungen heben es, zu viel Landkauf, Abgase und Lärm senken es. Unter 50 % kannst du dort kein Land mehr kaufen. Hohes Ansehen bringt mehr Fahrgäste und bessere Bezahlung – das gilt auch für die Konkurrenz.</p>
